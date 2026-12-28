@@ -124,7 +124,7 @@ const ManageSlotsPage = () => {
     }
   };
 
-  if (loading) return <Loading message="Loading parking slots..." />;
+  if (loading) return <Loading message="Loading parking slots..." variant="table" />;
 
   return (
     <div className="page-container">
@@ -253,7 +253,7 @@ const ManageSlotsPage = () => {
       )}
 
       {/* Slots Table */}
-      <div className="table-container">
+      <div className="table-container" tabIndex={0} role="region" aria-label="Scrollable data table">
         <table className="table">
           <thead>
             <tr>
@@ -270,7 +270,7 @@ const ManageSlotsPage = () => {
                   colSpan="4"
                   style={{ textAlign: "center", padding: "2rem" }}
                 >
-                  No parking slots found. Click "Add Slot" to create one.
+                  {error ? "Parking slots could not be loaded." : "No parking slots found. Add a slot to get started."}
                 </td>
               </tr>
             ) : (

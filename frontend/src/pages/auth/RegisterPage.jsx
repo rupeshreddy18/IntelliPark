@@ -50,7 +50,7 @@ const RegisterPage = () => {
     <div className="auth-container">
       <div className="auth-card">
         <div className="auth-brand">
-          <div className="auth-brand-icon">🅿️</div>
+          <img className="auth-brand-icon" src="/intellipark-mark.svg" alt="" aria-hidden="true" />
           <h1>IntelliPark</h1>
           <p>Create your account</p>
         </div>

@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { FiCalendar } from "react-icons/fi";
 import { bookingAPI } from "../../services/api";
 import BookingCard from "../../components/booking/BookingCard";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
@@ -60,7 +62,7 @@ const MyBookingsPage = () => {
   const filteredBookings =
     filter === "ALL" ? bookings : bookings.filter((b) => b.status === filter);
 
-  if (loading) return <Loading message="Loading your bookings..." />;
+  if (loading) return <Loading message="Loading your bookings..." variant="list" />;
 
   return (
     <div className="page-container">
@@ -86,6 +88,7 @@ const MyBookingsPage = () => {
             key={key}
             className={`zone-filter-btn ${filter === key ? "active" : ""}`}
             onClick={() => setFilter(key)}
+            aria-pressed={filter === key}
           >
             {label}{" "}
             {key !== "ALL" &&
@@ -95,19 +98,20 @@ const MyBookingsPage = () => {
       </div>
 
       {/* Bookings List */}
-      {filteredBookings.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-state-icon">📋</div>
-          <h3>No Bookings Found</h3>
+      {filteredBookings.length === 0 && error ? null : filteredBookings.length === 0 ? (
+        <div className="empty-state product-empty">
+          <FiCalendar className="empty-state-icon" aria-hidden="true" />
+          <h3>{filter === "ALL" ? "No bookings yet" : "No matching bookings"}</h3>
           <p>
             {filter === "ALL"
-              ? "You haven't made any bookings yet. Go to Parking Slots to book your first spot!"
+              ? "Find a space and reserve it to see your bookings here."
               : `No ${filter.toLowerCase()} bookings.`}
           </p>
+          {filter === "ALL" ? <Link to="/parking" className="btn btn-primary btn-sm">Browse parking</Link> : <button className="btn btn-secondary btn-sm" onClick={() => setFilter("ALL")}>Show all bookings</button>}
         </div>
       ) : (
         <div
-          style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}
+          className="booking-list"
         >
           {filteredBookings.map((booking) => (
             <BookingCard

@@ -1,3 +1,4 @@
+import useCursorWake from "./useCursorWake";
 import {
   BrowserRouter as Router,
   Routes,
@@ -37,12 +38,14 @@ import "./App.css";
  */
 const AppLayout = ({ children }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  useCursorWake();
 
   return (
-    <div className="app-layout">
+    <div className={desktopSidebarOpen ? "app-layout" : "app-layout sidebar-collapsed"}>
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="main-content">
-        <Navbar onMenuToggle={() => setSidebarOpen(!sidebarOpen)} />
+        <Navbar onMenuToggle={() => window.matchMedia("(max-width: 768px)").matches ? setSidebarOpen(open => !open) : setDesktopSidebarOpen(open => !open)} />
         {children}
       </div>
     </div>

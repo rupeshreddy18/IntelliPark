@@ -36,7 +36,7 @@ const ManageUsersPage = () => {
     }
   };
 
-  if (loading) return <Loading message="Loading users..." />;
+  if (loading) return <Loading message="Loading users..." variant="table" />;
 
   if (!isAdmin) {
     return (
@@ -63,7 +63,7 @@ const ManageUsersPage = () => {
 
       <ErrorMessage message={error} onRetry={fetchUsers} />
 
-      <div className="table-container">
+      <div className="table-container" tabIndex={0} role="region" aria-label="Scrollable data table">
         <table className="table">
           <thead>
             <tr>
@@ -80,7 +80,7 @@ const ManageUsersPage = () => {
                   colSpan="4"
                   style={{ textAlign: "center", padding: "2rem" }}
                 >
-                  No users found.
+                  {error ? "Users could not be loaded." : "No registered users found."}
                 </td>
               </tr>
             ) : (

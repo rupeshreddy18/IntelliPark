@@ -28,11 +28,11 @@ const ConfirmDialog = ({
   if (!isOpen) return null;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={loading ? undefined : onClose}>
+      <div className="modal" role="alertdialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="confirm-dialog">
           <div className={`confirm-dialog-icon ${variant}`}>
-            <FiAlertTriangle />
+            <FiAlertTriangle aria-hidden="true" />
           </div>
           <h3>{title}</h3>
           <p>{message}</p>

@@ -5,6 +5,7 @@ import { parkingAPI, bookingAPI } from "../../services/api";
 import Loading from "../../components/common/Loading";
 import ErrorMessage from "../../components/common/ErrorMessage";
 import { FiGrid, FiBookOpen, FiCheckCircle, FiClock } from "react-icons/fi";
+import { formatDate, formatTime } from "../../utils/helpers";
 import { SLOT_STATUS, BOOKING_STATUS } from "../../utils/constants";
 
 /**
@@ -67,7 +68,7 @@ const Dashboard = () => {
   return (
     <div className="page-container">
       <div className="page-header">
-        <h1>Welcome, {user?.name}!</h1>
+        <h1>Welcome, {user?.name}</h1>
         <p>Here's your parking overview</p>
       </div>
 
@@ -117,13 +118,7 @@ const Dashboard = () => {
         </div>
       )}
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-          gap: "1.5rem",
-        }}
-      >
+      <div className="dashboard-content-grid">
         {/* Quick Actions */}
         <div className="card">
           <div className="card-header">
@@ -157,7 +152,9 @@ const Dashboard = () => {
               View All
             </Link>
           </div>
-          {recentBookings.length === 0 ? (
+          {error && !stats ? (
+            <div className="empty-state"><p>Booking history could not be loaded.</p></div>
+          ) : recentBookings.length === 0 ? (
             <div className="empty-state" style={{ padding: "1.5rem 0" }}>
               <p>No bookings yet. Book your first slot!</p>
             </div>
@@ -172,13 +169,7 @@ const Dashboard = () => {
               {recentBookings.map((booking) => (
                 <div
                   key={booking._id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "0.625rem 0",
-                    borderBottom: "1px solid var(--border-color)",
-                  }}
+                  className="recent-booking-row"
                 >
                   <div>
                     <span style={{ fontWeight: 600 }}>
@@ -193,6 +184,7 @@ const Dashboard = () => {
                     >
                       Zone {booking.parkingSlot?.zone || "?"}
                     </span>
+                    <div className="recent-booking-date">{formatDate(booking.bookingDate)} · {formatTime(booking.startTime)}</div>
                   </div>
                   <span
                     className={`booking-status ${booking.status.toLowerCase()}`}

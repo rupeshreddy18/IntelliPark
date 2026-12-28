@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate, useLocation } from "react-router-dom";
-import { FiMenu, FiLogOut, FiSun, FiMoon, FiBell, FiChevronDown } from "react-icons/fi";
+import { FiMenu, FiLogOut, FiSun, FiMoon, FiChevronDown } from "react-icons/fi";
 
 /**
  * Navbar — Top navigation bar.
@@ -86,22 +86,16 @@ const Navbar = ({ onMenuToggle }) => {
           {isDark ? <FiSun /> : <FiMoon />}
         </button>
 
-        {/* Notification Bell (Visual only for portfolio) */}
-        <button className="navbar-icon-btn notification-btn">
-          <FiBell />
-          <span className="notification-badge"></span>
-        </button>
-
         {user ? (
           <div className="navbar-profile-wrapper">
-            <div className="navbar-user-pill">
+            <button type="button" aria-label="Account menu" className="navbar-user-pill">
               <div className="navbar-user-avatar">{getInitials(user?.name)}</div>
               <div className="navbar-user-info">
                 <span className="navbar-user-name">{user?.name}</span>
                 <span className="navbar-user-role">{user?.role}</span>
               </div>
               <FiChevronDown className="navbar-pill-icon" />
-            </div>
+            </button>
             
             {/* Hover Dropdown */}
             <div className="navbar-dropdown">

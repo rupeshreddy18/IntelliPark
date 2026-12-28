@@ -48,7 +48,7 @@ const ProfilePage = () => {
         <p>Manage your account information</p>
       </div>
 
-      {success && <div className="alert alert-success">{success}</div>}
+      {success && <div className="alert alert-success" role="status">{success}</div>}
       <ErrorMessage message={error} />
 
       <div className="card profile-card">
@@ -70,7 +70,7 @@ const ProfilePage = () => {
               />
             </div>
 
-            <div style={{ display: "flex", gap: "0.75rem" }}>
+            <div className="profile-form-actions">
               <button
                 type="submit"
                 className="btn btn-primary"

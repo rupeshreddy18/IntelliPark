@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="IntelliPark iP logo">
+  <defs>
+    <linearGradient id="amber" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EBC28B"/>
+      <stop offset="1" stop-color="#C28A45"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="62" height="62" rx="11" fill="url(#amber)" stroke="#B27B3A" stroke-width="1.4"/>
+  <rect x="4" y="4" width="56" height="56" rx="8" fill="none" stroke="#F6D9AA" stroke-width=".8" opacity=".55"/>
+  <g fill="#23190F">
+    <!-- Paired 45-degree terminals tie the i to the P, like angled bay markings. -->
+    <path d="M12 13H23V18L18 23H12V13Z"/>
+    <path d="M12 28H23V44L17 50H12V28Z"/>
+    <!-- The custom P repeats the same diagonal cut, with a smooth shoulder and bold counter. -->
+    <path fill-rule="evenodd" d="M29 13H41C50 13 55 18 55 27C55 35 50 40 42 40H38V45L33 50H29V13ZM38 22V32H42C45.8 32 47 30 47 27C47 24 45.8 22 42 22H38Z"/>
+  </g>
+</svg>

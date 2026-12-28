@@ -1,244 +1,94 @@
-import { useState, useEffect } from "react";
-import { FiX } from "react-icons/fi";
-import { TIME_SLOTS } from "../../utils/constants";
-import { getTodayDate } from "../../utils/helpers";
+import { useState, useEffect, useRef } from "react";
+import { FiX, FiCalendar, FiClock, FiCheckCircle, FiAlertCircle } from "react-icons/fi";
+import { TIME_SLOTS, HOURLY_RATE } from "../../utils/constants";
+import { getTodayDate, formatTime } from "../../utils/helpers";
 import { bookingAPI } from "../../services/api";
 
-/**
- * BookingModal — Form for creating a new parking booking.
- *
- * User selects:
- *   - Date (cannot be in the past)
- *   - Start time (1-hour increments)
- *   - End time (must be after start time)
- *
- * Validation happens here (UX) AND on the backend (security).
- * The backend is the final authority — this is just convenience.
- */
+// A reservation may touch, but never overlap, another booking's time range.
+export const getAvailableEndTimes = (start, intervals) => TIME_SLOTS.filter(end =>
+  end > start && !intervals.some(interval => start < interval.endTime && end > interval.startTime)
+);
+
 const BookingModal = ({ slot, onSubmit, onClose, loading }) => {
-  const [bookingDate, setBookingDate] = useState(getTodayDate());
+  const [bookingDate, setBookingDate] = useState(getTodayDate);
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
-  const [error, setError] = useState("");
   const [bookedIntervals, setBookedIntervals] = useState([]);
-  const [fetchingAvailability, setFetchingAvailability] = useState(false);
+  const [availability, setAvailability] = useState("loading");
+  const [retry, setRetry] = useState(0);
+  const [submitError, setSubmitError] = useState("");
+  const dialog = useRef(null);
+  const dateInput = useRef(null);
 
-  // Fetch booked times for this slot on the selected date
   useEffect(() => {
-    const fetchAvailability = async () => {
-      setFetchingAvailability(true);
-      try {
-        const res = await bookingAPI.getBookedTimesForSlot(slot._id, bookingDate);
-        setBookedIntervals(res.data.bookings);
-      } catch (err) {
-        console.error("Failed to fetch availability:", err);
-      } finally {
-        setFetchingAvailability(false);
-      }
-    };
-    
-    if (bookingDate) {
-      fetchAvailability();
-      setStartTime("");
-      setEndTime("");
-    }
-  }, [slot._id, bookingDate]);
+    const previous = document.activeElement;
+    dateInput.current?.focus();
+    return () => { if (previous instanceof HTMLElement && previous.isConnected) previous.focus(); };
+  }, []);
 
-  const handleSubmit = (e) => {
+  useEffect(() => {
+    let cancelled = false;
+    setAvailability("loading");
+    setBookedIntervals([]);
+    setStartTime("");
+    setEndTime("");
+    if (!bookingDate || bookingDate < getTodayDate()) {
+      setAvailability("idle");
+      return;
+    }
+    bookingAPI.getBookedTimesForSlot(slot._id, bookingDate).then(res => {
+      if (!Array.isArray(res.data?.bookings)) throw new Error("Invalid availability response");
+      if (!cancelled) { setBookedIntervals(res.data.bookings); setAvailability("ready"); }
+    }).catch(() => { if (!cancelled) setAvailability("error"); });
+    return () => { cancelled = true; };
+  }, [slot._id, bookingDate, retry]);
+
+  const now = new Date();
+  const currentTime = String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  const startChoices = TIME_SLOTS.slice(0, -1).filter(time =>
+    (bookingDate !== getTodayDate() || time >= currentTime) && getAvailableEndTimes(time, bookedIntervals).length > 0
+  );
+  const endChoices = startTime ? getAvailableEndTimes(startTime, bookedIntervals) : [];
+  const valid = availability === "ready" && startChoices.includes(startTime) && endChoices.includes(endTime);
+  const duration = valid ? Number(endTime.slice(0, 2)) - Number(startTime.slice(0, 2)) : 0;
+  const close = () => { if (!loading) onClose(); };
+  const handleSubmit = async e => {
     e.preventDefault();
-    setError("");
-
-    // Frontend validation (convenience only — backend validates too)
-    if (!bookingDate) {
-      setError("Please select a date.");
-      return;
-    }
-    if (!startTime) {
-      setError("Please select a start time.");
-      return;
-    }
-    if (!endTime) {
-      setError("Please select an end time.");
-      return;
-    }
-    if (startTime >= endTime) {
-      setError("End time must be after start time.");
-      return;
-    }
-
-    onSubmit({
-      parkingSlotId: slot._id,
-      bookingDate,
-      startTime,
-      endTime,
-    });
+    if (!valid || loading) return;
+    setSubmitError("");
+    try { await onSubmit({ parkingSlotId: slot._id, bookingDate, startTime, endTime }); }
+    catch (err) { setSubmitError(err.message || "Booking failed. Try again."); }
   };
-
-  // Check if a specific start time is inside an already booked interval
-  const isTimeBooked = (time) => {
-    return bookedIntervals.some((b) => time >= b.startTime && time < b.endTime);
+  const handleKeyDown = e => {
+    if (e.key === "Escape") { e.preventDefault(); close(); }
+    if (e.key === "Tab") {
+      const focusable = Array.from(dialog.current.querySelectorAll("button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href]"));
+      const first = focusable[0], last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+    }
   };
-
-  // Filter end times to only show valid times after start time without overlapping next booking
-  let availableEndTimes = [];
-  if (startTime) {
-    const nextBooking = [...bookedIntervals]
-      .filter((b) => b.startTime >= startTime)
-      .sort((a, b) => a.startTime.localeCompare(b.startTime))[0];
-    
-    const maxEndTime = nextBooking ? nextBooking.startTime : "23:59";
-    
-    availableEndTimes = TIME_SLOTS.filter(
-      (time) => time > startTime && time <= maxEndTime
-    );
-  }
-
-  let duration = 0;
-  let totalCost = 0;
-  if (startTime && endTime) {
-    const startHour = parseInt(startTime.split(":")[0], 10);
-    const endHour = parseInt(endTime.split(":")[0], 10);
-    duration = endHour - startHour;
-    // We import HOURLY_RATE at the top
-    totalCost = duration > 0 ? duration * 5 : 0; // Using 5 directly or importing HOURLY_RATE
-  }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2>Book Slot {slot.slotNumber}</h2>
-          <button className="modal-close" onClick={onClose} aria-label="Close">
-            <FiX />
-          </button>
-        </div>
-
-        <div style={{ marginBottom: "1.25rem" }}>
-          <div
-            className={`slot-status-badge available`}
-            style={{ marginBottom: "0.5rem" }}
-          >
-            <span className="slot-status-dot available"></span>
-            AVAILABLE
+    <div className="modal-overlay" onClick={close}>
+      <div ref={dialog} className="modal reservation-modal" role="dialog" aria-modal="true" aria-labelledby="reservation-title" onKeyDown={handleKeyDown} onClick={e => e.stopPropagation()}>
+        <div className="modal-header"><div><h2 id="reservation-title">Reserve parking</h2><p className="modal-subtitle">Choose a date and available time.</p></div><button type="button" className="modal-close" aria-label="Close reservation" onClick={close} disabled={loading}><FiX /></button></div>
+        <div className="reservation-slot"><div><span className="reservation-slot-label">Selected space</span><strong>{slot.slotNumber}</strong><span>Zone {slot.zone}</span></div><div className="reservation-rate"><strong>{"$"}{HOURLY_RATE}</strong><span>per hour</span></div></div>
+        <form className="auth-form reservation-form" onSubmit={handleSubmit}>
+          <div className="form-group"><label htmlFor="booking-date" className="form-label"><FiCalendar aria-hidden="true" /> Date</label><input ref={dateInput} type="date" id="booking-date" className="form-input" min={getTodayDate()} value={bookingDate} onChange={e => { setBookingDate(e.target.value); setAvailability("loading"); setStartTime(""); setEndTime(""); setSubmitError(""); }} required disabled={loading} /></div>
+          <div className="reservation-availability" aria-live="polite">
+            {availability === "loading" ? <span><FiClock aria-hidden="true" /> Checking available times…</span> : availability === "error" ? <div className="reservation-availability-error"><span><FiAlertCircle aria-hidden="true" /> Could not check availability.</span><button type="button" className="btn btn-secondary btn-sm" onClick={() => { setAvailability("loading"); setRetry(n => n + 1); }}>Retry</button></div> : availability === "ready" ? <span>{startChoices.length ? <><FiCheckCircle aria-hidden="true" /> Available start times: {startChoices.length}</> : "No remaining times for this date. Choose another date."}</span> : <span>Select a valid date.</span>}
           </div>
-          <p
-            style={{
-              color: "var(--text-secondary)",
-              fontSize: "var(--font-size-sm)",
-            }}
-          >
-            Zone {slot.zone} · Slot {slot.slotNumber}
-          </p>
-        </div>
-
-        {error && <div className="alert alert-error">{error}</div>}
-
-        <form onSubmit={handleSubmit} className="auth-form">
-          <div className="form-group">
-            <label className="form-label" htmlFor="booking-date">
-              Date
-            </label>
-            <input
-              type="date"
-              id="booking-date"
-              className="form-input"
-              value={bookingDate}
-              min={getTodayDate()}
-              onChange={(e) => setBookingDate(e.target.value)}
-              required
-            />
-          </div>
-
           <div className="form-row">
-            <div className="form-group">
-              <label className="form-label" htmlFor="start-time">
-                Start Time
-              </label>
-              <select
-                id="start-time"
-                className="form-select"
-                value={startTime}
-                onChange={(e) => {
-                  setStartTime(e.target.value);
-                  setEndTime(""); // Reset end time when start changes
-                }}
-                disabled={fetchingAvailability}
-                required
-              >
-                <option value="">{fetchingAvailability ? "Loading..." : "Select"}</option>
-                {TIME_SLOTS.slice(0, -1).map((time) => {
-                  const booked = isTimeBooked(time);
-                  return (
-                    <option key={time} value={time} disabled={booked}>
-                      {time} {booked ? "(Booked)" : ""}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label className="form-label" htmlFor="end-time">
-                End Time
-              </label>
-              <select
-                id="end-time"
-                className="form-select"
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
-                disabled={!startTime}
-                required
-              >
-                <option value="">Select</option>
-                {availableEndTimes.map((time) => (
-                  <option key={time} value={time}>
-                    {time}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <div className="form-group"><label htmlFor="start-time" className="form-label">Start time</label><select id="start-time" className="form-select" value={startTime} onChange={e => { setStartTime(e.target.value); setEndTime(""); setSubmitError(""); }} required disabled={availability !== "ready" || !startChoices.length || loading}><option value="">Select start</option>{TIME_SLOTS.slice(0, -1).map(time => <option key={time} value={time} disabled={!startChoices.includes(time)}>{formatTime(time)}{startChoices.includes(time) ? "" : " — unavailable"}</option>)}</select></div>
+            <div className="form-group"><label htmlFor="end-time" className="form-label">End time</label><select id="end-time" className="form-select" value={endTime} onChange={e => { setEndTime(e.target.value); setSubmitError(""); }} required disabled={availability !== "ready" || !startTime || loading}><option value="">Select end</option>{endChoices.map(time => <option key={time} value={time}>{formatTime(time)}</option>)}</select></div>
           </div>
-
-          {startTime && endTime && duration > 0 && (
-            <div style={{ 
-              padding: "1rem", 
-              backgroundColor: "var(--gray-100)", 
-              borderRadius: "var(--border-radius)", 
-              marginBottom: "1.5rem",
-              border: "1px solid var(--border-color)"
-            }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>
-                  Total Cost ({duration} {duration === 1 ? 'hour' : 'hours'} @ $5/hr)
-                </span>
-                <span style={{ fontSize: "var(--font-size-xl)", fontWeight: 800, color: "var(--primary-600)" }}>
-                  ${totalCost}
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="btn btn-secondary"
-              onClick={onClose}
-              disabled={loading}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              className="btn btn-primary"
-              disabled={loading}
-            >
-              {loading ? "Booking..." : "Confirm Booking"}
-            </button>
-          </div>
+          <div className="reservation-total" aria-live="polite"><div><strong>Estimated total</strong><span>{valid ? duration + (duration === 1 ? " hour" : " hours") + " × $" + HOURLY_RATE + "/hour" : "Select a time range"}</span></div><strong>{valid ? "$" + (duration * HOURLY_RATE).toFixed(2) : "—"}</strong></div>
+          {submitError && <div className="alert alert-error" role="alert">{submitError}</div>}
+          <div className="modal-actions"><button type="button" className="btn btn-secondary" onClick={close} disabled={loading}>Cancel</button><button type="submit" className="btn btn-primary" disabled={!valid || loading}>{loading ? "Reserving…" : "Confirm booking"}</button></div>
         </form>
       </div>
     </div>
   );
 };
-
 export default BookingModal;

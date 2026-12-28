@@ -83,7 +83,7 @@ const ManageBookingsPage = () => {
   const filteredBookings =
     filter === "ALL" ? bookings : bookings.filter((b) => b.status === filter);
 
-  if (loading) return <Loading message="Loading bookings..." />;
+  if (loading) return <Loading message="Loading bookings..." variant="table" />;
 
   return (
     <div className="page-container">
@@ -113,6 +113,7 @@ const ManageBookingsPage = () => {
             key={key}
             className={`zone-filter-btn ${filter === key ? "active" : ""}`}
             onClick={() => setFilter(key)}
+            aria-pressed={filter === key}
           >
             {label}{" "}
             {key !== "ALL" &&
@@ -122,7 +123,7 @@ const ManageBookingsPage = () => {
       </div>
 
       {/* Bookings Table */}
-      <div className="table-container">
+      <div className="table-container" tabIndex={0} role="region" aria-label="Scrollable data table">
         <table className="table">
           <thead>
             <tr>
@@ -141,7 +142,7 @@ const ManageBookingsPage = () => {
                   colSpan="6"
                   style={{ textAlign: "center", padding: "2rem" }}
                 >
-                  No bookings found.
+                  {error ? "Bookings could not be loaded." : "No bookings match this filter."}
                 </td>
               </tr>
             ) : (

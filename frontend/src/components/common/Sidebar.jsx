@@ -38,7 +38,7 @@ const Sidebar = ({ isOpen, onClose }) => {
       <aside className={`sidebar ${isOpen ? "open" : ""}`}>
         {/* Brand */}
         <div className="sidebar-brand">
-          <div className="sidebar-brand-icon">🅿️</div>
+          <img className="sidebar-brand-icon" src="/intellipark-mark.svg" alt="" aria-hidden="true" />
           <div className="sidebar-brand-text">
             <span className="sidebar-brand-name">IntelliPark</span>
             <span className="sidebar-brand-subtitle">Smart Parking</span>

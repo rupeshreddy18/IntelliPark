@@ -12,10 +12,10 @@ const BookingCard = ({ booking, onCancel, showUser = false }) => {
     <div className="booking-card">
       <div className="booking-slot-info">
         <span className="booking-slot-number">
-          {booking.parkingSlot?.slotNumber || "N/A"}
+          {booking.parkingSlot?.slotNumber || "Deleted slot"}
         </span>
         <span className="booking-slot-zone">
-          Zone {booking.parkingSlot?.zone || "?"}
+          {booking.parkingSlot?.zone ? "Zone " + booking.parkingSlot.zone : "No longer listed"}
         </span>
       </div>
 
@@ -35,7 +35,7 @@ const BookingCard = ({ booking, onCancel, showUser = false }) => {
           {formatTime(booking.startTime)} — {formatTime(booking.endTime)}
         </div>
         {booking.totalCost !== undefined && (
-          <div style={{ fontWeight: 600, color: "var(--primary-600)", marginTop: "0.25rem" }}>
+          <div className="booking-cost">
             Total: ${booking.totalCost}
           </div>
         )}

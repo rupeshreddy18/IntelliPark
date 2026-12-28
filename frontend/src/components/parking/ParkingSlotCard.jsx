@@ -4,9 +4,9 @@ import { SLOT_STATUS } from "../../utils/constants";
  * ParkingSlotCard — Displays a single parking slot with its status.
  *
  * Visual rules:
- *   - AVAILABLE: Green border, "Book" button enabled
- *   - OCCUPIED: Red border, booking disabled
- *   - MAINTENANCE: Amber border, booking disabled
+ *   - AVAILABLE: Green status indicator, booking enabled
+ *   - OCCUPIED: Red status indicator, booking disabled
+ *   - MAINTENANCE: Amber status indicator, booking disabled
  *
  * Both text AND color are used for status (accessibility).
  */
@@ -20,7 +20,7 @@ const ParkingSlotCard = ({ slot, onBook, bookingDisabled = false }) => {
       <div className="slot-zone">Zone {slot.zone}</div>
       <div className={`slot-status-badge ${statusClass}`}>
         <span className={`slot-status-dot ${statusClass}`}></span>
-        {slot.status}
+        {statusClass.charAt(0).toUpperCase() + statusClass.slice(1)}
       </div>
       {onBook && (
         <button
@@ -29,11 +29,7 @@ const ParkingSlotCard = ({ slot, onBook, bookingDisabled = false }) => {
           disabled={!isBookable}
           aria-label={`Book parking slot ${slot.slotNumber}`}
         >
-          {slot.status === SLOT_STATUS.AVAILABLE
-            ? "Book Now"
-            : slot.status === SLOT_STATUS.OCCUPIED
-              ? "Occupied"
-              : "Maintenance"}
+          {slot.status === SLOT_STATUS.AVAILABLE ? "Book slot" : "Unavailable"}
         </button>
       )}
     </div>
