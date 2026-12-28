@@ -27,6 +27,7 @@ const parkingSlotSchema = new mongoose.Schema({
     trim: true,
     maxlength: [10, "Zone cannot exceed 10 characters"],
   },
+  vehicleType: { type: String, enum: ["CAR", "BIKE"], default: "CAR", required: true },
   status: {
     type: String,
     enum: {

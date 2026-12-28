@@ -35,6 +35,8 @@ const authRoutes = require("./routes/authRoutes");
 const parkingRoutes = require("./routes/parkingRoutes");
 const bookingRoutes = require("./routes/bookingRoutes");
 const adminRoutes = require("./routes/adminRoutes");
+const createDemoRouter = require("./routes/demoRoutes");
+const { cleanupExpiredDemoData } = require("./utils/demoSession");
 
 // Validate required environment variables
 validateEnv();
@@ -137,6 +139,7 @@ app.use("/api/bookings", bookingRoutes);
 
 // Admin routes (auth + admin middleware applied at the router level)
 app.use("/api/admin", adminRoutes);
+app.use("/api/demo", createDemoRouter());
 
 // 404 handler for unknown routes
 app.use((req, res) => {
@@ -191,13 +194,16 @@ const startServer = async () => {
       console.log(`✅ Auto-seeded ${defaultSlots.length} default parking slots (Zones A, B, C, D)`);
     }
 
+    // Upgrade existing inventory once, without replacing legacy car spaces.
+    await require("./utils/vehicleInventory")();
+
     // Auto-seed admin and demo users
     const User = require("./models/User");
     const adminEmail = process.env.DEMO_ADMIN_EMAIL || "admin@intellipark.com";
     const adminPassword = process.env.DEMO_ADMIN_PASSWORD || "Admin@123";
     
     const adminCount = await User.countDocuments({ email: adminEmail });
-    if (adminCount === 0) {
+    if (adminCount === 0 && (process.env.NODE_ENV !== "production" || (process.env.DEMO_ADMIN_EMAIL && process.env.DEMO_ADMIN_PASSWORD))) {
       await User.create({
         name: "Admin User",
         email: adminEmail,
@@ -211,7 +217,7 @@ const startServer = async () => {
     const userPassword = process.env.DEMO_USER_PASSWORD || "User@123";
     
     const userCount = await User.countDocuments({ email: userEmail });
-    if (userCount === 0) {
+    if (userCount === 0 && (process.env.NODE_ENV !== "production" || (process.env.DEMO_USER_EMAIL && process.env.DEMO_USER_PASSWORD))) {
       await User.create({
         name: "Demo User",
         email: userEmail,
@@ -220,6 +226,13 @@ const startServer = async () => {
       });
       console.log(`✅ Auto-seeded demo user: ${userEmail}`);
     }
+
+    // Only explicitly tagged expired demo records are cleaned; normal users
+    // and bookings never expire. MongoDB TTL provides a second cleanup path.
+    const cleanup = () => cleanupExpiredDemoData().catch(error => console.error("Demo cleanup failed:", error.message));
+    cleanup();
+    const cleanupTimer = setInterval(cleanup, 60000);
+    cleanupTimer.unref();
 
     // Then start listening
     app.listen(PORT, () => {

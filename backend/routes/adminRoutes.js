@@ -4,8 +4,10 @@ const {
   getStats,
   getUsers,
   getAllBookings,
+  checkInBooking,
   completeBooking,
   adminCancelBooking,
+  markPenaltyPaid,
 } = require("../controllers/adminController");
 const protect = require("../middleware/auth");
 const admin = require("../middleware/admin");
@@ -24,16 +26,15 @@ const { validateObjectId } = require("../middleware/validate");
  * PUT  /api/admin/bookings/:id/cancel   — Admin cancel booking
  */
 
-// REMOVED GLOBAL protect, admin middleware to allow guest viewing
-// router.use(protect, admin); 
-
-// Public routes (for guests to view the dashboard in portfolio)
-router.get("/stats", getStats);
-router.get("/bookings", getAllBookings);
+// All live administrative data is private. Public demos use /api/demo only.
+router.get("/stats", protect, admin, getStats);
+router.get("/bookings", protect, admin, getAllBookings);
 
 // Protected routes (Only Admins can mutate data or view PII)
 router.get("/users", protect, admin, getUsers);
+router.put("/bookings/:id/check-in", protect, admin, validateObjectId("id"), checkInBooking);
 router.put("/bookings/:id/complete", protect, admin, validateObjectId("id"), completeBooking);
+router.put("/bookings/:id/penalty-paid", protect, admin, validateObjectId("id"), markPenaltyPaid);
 router.put("/bookings/:id/cancel", protect, admin, validateObjectId("id"), adminCancelBooking);
 
 module.exports = router;

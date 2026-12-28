@@ -2344,3 +2344,158 @@ body, body.dark-theme {
   .reservation-form .form-row { grid-template-columns: 1fr; }
   .booking-actions { flex: 1 1 100%; justify-content: flex-end; }
 }
+
+/* Demo environment UI: same palette, existing logo and cursor implementation. */
+.sidebar-demo-launch { width: 100%; text-align: left; font: inherit; color: var(--primary-500); cursor: pointer; background: transparent; border-color: var(--border-color); }
+.sidebar-demo-error { font-size: .75rem; color: var(--text-secondary); padding: .4rem .75rem; overflow-wrap: anywhere; }
+.navbar-guest-actions { position: relative; }
+.navbar-demo-error { position: absolute; right: 0; top: calc(100% + .6rem); width: min(270px, 70vw); background: var(--bg-secondary); border: 1px solid var(--border-color); padding: .75rem; border-radius: 8px; font-size: .8rem; color: var(--text-primary); z-index: 10; }
+.demo-session-bar { max-width: 1500px; margin: 0 auto; padding: .9rem clamp(1.25rem,3vw,2.5rem) 0; }
+.demo-session-panel { padding: .8rem 1rem; display: flex; flex-wrap: wrap; gap: .65rem 1.1rem; align-items: center; justify-content: space-between; border: 1px solid var(--border-color); border-left: 3px solid var(--primary-500); border-radius: 8px; background: var(--bg-secondary); }
+.demo-session-info { display: grid; gap: .2rem; min-width: 0; }
+.demo-session-info strong { color: var(--primary-500); font-size: .85rem; display: flex; align-items: center; gap: .4rem; }
+.demo-session-info span { color: var(--text-secondary); font-size: .75rem; }
+.demo-session-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.demo-role-switch { display: flex; border: 1px solid var(--border-color); border-radius: 6px; overflow: hidden; }
+.demo-role-switch button { padding: .5rem .7rem; border: 0; background: transparent; font: inherit; font-size: .75rem; color: var(--text-secondary); font-weight: 600; cursor: pointer; }
+.demo-role-switch button[aria-pressed="true"] { background: var(--button-bg); color: var(--button-text); }
+.demo-role-switch button:disabled { opacity: .65; cursor: not-allowed; }
+.demo-session-notice { margin-top: .5rem; color: var(--text-secondary); font-size: .8rem; }
+.demo-session-bar .error-message { margin-top: .5rem; }
+.auth-demo-entry { border-top: 1px solid var(--border-color); margin-top: 1.1rem; padding-top: 1.1rem; display: grid; gap: .6rem; text-align: left; }
+.auth-demo-entry strong { color: var(--text-primary); }
+.auth-demo-entry p { color: var(--text-secondary); font-size: .82rem; line-height: 1.45; }
+.auth-demo-entry .btn { justify-content: center; }
+.auth-demo-entry > a { text-align: center; font-size: .8rem; }
+@media (max-width: 768px) { .navbar-create-account { display: none; } .demo-session-bar { padding: .8rem 1rem 0; } .demo-session-panel { padding: .75rem; } .demo-session-controls { width: 100%; } }
+@media (max-width: 380px) { .demo-role-switch { flex: 1 1 100%; } .demo-role-switch button { flex: 1; } }
+
+/* Attendance and overstay ledger use the existing theme tokens. */
+.overstay-policy-note { color: var(--text-secondary); font-size: .75rem; line-height: 1.5; margin-top: .4rem; }
+.attendance-note { padding: .8rem 1rem; margin-bottom: 1rem; }
+.attendance-note strong { font-size: .85rem; color: var(--text-primary); }
+.attendance-note p { margin: .2rem 0 0; color: var(--text-secondary); font-size: .78rem; }
+.attendance-actions { display: flex; flex-wrap: wrap; gap: .35rem; min-width: 130px; }
+.booking-billing { display: grid; gap: .3rem; margin: .55rem 0; max-width: 360px; font-size: .78rem; }
+.booking-billing.compact { min-width: 100px; font-size: .72rem; }
+.booking-billing .ledger-line { display: flex; gap: .75rem; justify-content: space-between; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.booking-billing .ledger-line strong { color: var(--text-primary); white-space: nowrap; }
+.booking-billing .ledger-line.credit strong, .booking-attendance-ok { color: var(--status-available-text); }
+.booking-billing .ledger-line.penalty strong, .booking-attendance-warning { color: var(--status-maintenance-text); }
+.booking-billing .ledger-total { border-top: 1px solid var(--border-color); padding-top: .35rem; font-weight: 600; }
+.booking-billing .ledger-caption { color: var(--text-secondary); font-size: .72rem; }
+.booking-attendance-ok, .booking-attendance-warning { font-weight: 600; }
+
+/* Outstanding penalty and verified payment receipt states. */
+.penalty-payment-state { display: flex; justify-content: space-between; gap: .5rem; padding: .45rem .55rem; border: 1px solid var(--border-color); border-radius: 5px; font-variant-numeric: tabular-nums; }
+.penalty-payment-state.due { color: var(--status-maintenance-text); }
+.penalty-payment-state.paid { color: var(--status-available-text); }
+.penalty-due-summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; padding: .8rem 1rem; margin-bottom: 1rem; color: var(--text-primary); border: 1px solid var(--border-color); border-left: 3px solid var(--primary-500); border-radius: 8px; background: var(--bg-secondary); }
+.penalty-due-summary strong { margin-left: .5rem; color: var(--primary-500); }
+
+/* Vehicle selection, timed blocks, and contrast for the two Browse Parking links. */
+a.btn.btn-primary[href="/parking"], a.btn.btn-primary[href="/parking"]:hover, a.btn.btn-primary[href="/parking"]:focus-visible { color: var(--button-text); }
+.vehicle-picker { margin: 0 0 1.3rem; }
+.vehicle-picker h2 { font-size: .95rem; margin-bottom: .85rem; font-weight: 600; }
+.vehicle-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .9rem;
+}
+.vehicle-option {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 1.1rem;
+  min-width: 0;
+  padding: 1.2rem;
+  text-align: left;
+  font: inherit;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color .2s ease, background-color .2s ease, box-shadow .2s ease;
+}
+.vehicle-option:hover { border-color: var(--primary-500); background-color: var(--panel-accent); }
+.vehicle-option.active {
+  border-color: var(--primary-500);
+  background-color: var(--panel-accent);
+  box-shadow: inset 0 0 0 1px var(--primary-500);
+}
+.vehicle-option:focus-visible { outline: 2px solid var(--primary-500); outline-offset: 3px; }
+.vehicle-option-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .9rem;
+}
+.vehicle-option-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  color: var(--primary-400);
+  background: var(--panel-soft);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  font-size: 2.15rem;
+}
+.vehicle-option.active .vehicle-option-icon { background: var(--active-nav); border-color: var(--primary-500); }
+.vehicle-option-copy { display: flex; flex-direction: column; align-items: flex-start; gap: .28rem; min-width: 0; }
+.vehicle-option-title { font-size: 1.18rem; font-weight: 700; letter-spacing: -.025em; line-height: 1.25; }
+.vehicle-option-size { font-size: .8rem; color: var(--text-secondary); line-height: 1.35; }
+.vehicle-option-rate { display: flex; flex-direction: column; align-items: flex-end; gap: .12rem; color: var(--primary-400); }
+.vehicle-option-rate strong { font-size: 1.75rem; line-height: 1.1; letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.vehicle-option-rate small { font-size: .75rem; color: var(--text-secondary); }
+.vehicle-option-footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1.1rem;
+  border-top: 1px solid var(--border-color);
+  padding-top: .95rem;
+}
+.vehicle-option-capacity { display: grid; gap: .55rem; min-width: 0; }
+.vehicle-option-availability { display: flex; align-items: center; gap: .4rem; color: var(--text-secondary); font-size: .78rem; line-height: 1.3; }
+.vehicle-option-availability.has-spaces { color: var(--status-available-text); }
+.vehicle-option-dot { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.vehicle-option-meter { display: block; width: 100%; height: 4px; border-radius: 2px; overflow: hidden; background: var(--border-color); }
+.vehicle-option-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--status-available); transition: width .25s ease; }
+.vehicle-option-arrow {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  font-size: .95rem;
+  transition: color .2s ease, background-color .2s ease, border-color .2s ease, transform .2s ease;
+}
+.vehicle-option:hover .vehicle-option-arrow { color: var(--primary-500); border-color: var(--primary-500); transform: translateX(2px); }
+.vehicle-option.active .vehicle-option-arrow { color: var(--button-text); background: var(--button-bg); border-color: var(--primary-500); transform: none; }
+@media (max-width: 980px) { .vehicle-options { grid-template-columns: 1fr; } }
+@media (max-width: 480px) {
+  .vehicle-option { padding: .95rem; gap: .9rem; }
+  .vehicle-option-heading { gap: .65rem; }
+  .vehicle-option-icon { width: 44px; height: 44px; font-size: 1.7rem; }
+  .vehicle-option-title { font-size: 1.04rem; }
+  .vehicle-option-rate strong { font-size: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vehicle-option, .vehicle-option-meter > span, .vehicle-option-arrow { transition: none; }
+  .vehicle-option:hover .vehicle-option-arrow { transform: none; }
+}
+.slot-status-dot.blocked, .availability-meter .blocked { background: var(--text-muted); }
+.slot-status-badge.blocked { color: var(--text-secondary); background: transparent; }
+.parking-slot-card.blocked::before { background: var(--text-muted); }
+.availability-breakdown.with-blocked { grid-template-columns: repeat(4,minmax(0,1fr)); }
+.slot-block-modal { max-height: 90vh; overflow-y: auto; }
+.slot-block-list { display: grid; gap: .5rem; margin: .85rem 0 1.1rem; }
+.slot-block-list h3 { font-size: .85rem; }
+.slot-block-list p, .slot-block-item span { font-size: .78rem; color: var(--text-secondary); }
+.slot-block-item { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.65rem; border:1px solid var(--border-color); border-radius:6px; }
+.slot-block-item > div { display:grid; gap:.2rem; font-size:.8rem; }
+@media (max-width:600px) { .vehicle-options { grid-template-columns: 1fr; } .availability-breakdown.with-blocked { grid-template-columns: repeat(2,minmax(0,1fr)); } }

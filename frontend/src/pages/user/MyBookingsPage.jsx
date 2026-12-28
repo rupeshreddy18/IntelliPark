@@ -1,6 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
 import { FiCalendar } from "react-icons/fi";
+import { useAuth } from "../../context/AuthContext";
 import { bookingAPI } from "../../services/api";
 import BookingCard from "../../components/booking/BookingCard";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
@@ -17,6 +18,10 @@ import { BOOKING_STATUS } from "../../utils/constants";
  *   - Empty state when no bookings exist
  */
 const MyBookingsPage = () => {
+  const { isDemo } = useAuth();
+  const requestId = useRef(0);
+  const [payBooking, setPayBooking] = useState(null);
+  const [paying, setPaying] = useState(false);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -27,18 +32,22 @@ const MyBookingsPage = () => {
 
   useEffect(() => {
     fetchBookings();
-  }, []);
+    const refresh = () => { if (!document.hidden) fetchBookings(false); };
+    const timer = window.setInterval(refresh, 20000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); requestId.current++; };
+  }, [isDemo]);
 
-  const fetchBookings = async () => {
-    setLoading(true);
-    setError("");
+  const fetchBookings = async (foreground = true) => {
+    const seq = ++requestId.current;
+    if (foreground) { setLoading(true); setError(""); }
     try {
       const response = await bookingAPI.getMyBookings();
-      setBookings(response.data.bookings);
+      if (seq === requestId.current) setBookings(response.data.bookings);
     } catch (err) {
-      setError(err.message || "Failed to load bookings.");
+      if (foreground && seq === requestId.current) setError(err.message || "Failed to load bookings.");
     } finally {
-      setLoading(false);
+      if (seq === requestId.current) setLoading(false);
     }
   };
 
@@ -59,8 +68,22 @@ const MyBookingsPage = () => {
     }
   };
 
+  const handlePayPenalty = async () => {
+    if (!payBooking) return;
+    if (!isDemo || !payBooking.isDemo) { setPayBooking(null); return; }
+    setPaying(true); setError("");
+    try {
+      const response = await bookingAPI.simulatePenaltyPayment(payBooking._id);
+      setSuccessMessage(response.data.booking.billing.penaltyPaymentMethod === "CASH" ? "This penalty was already marked paid in cash." : "Penalty paid. No real money was collected in Demo Mode.");
+      setPayBooking(null);
+      await fetchBookings();
+    } catch (err) { setError(err.message || "Payment could not be recorded."); setPayBooking(null); }
+    finally { setPaying(false); }
+  };
+
+  const dueTotal = bookings.reduce((sum, b) => sum + (b.billing?.penaltyDueCents || 0), 0);
   const filteredBookings =
-    filter === "ALL" ? bookings : bookings.filter((b) => b.status === filter);
+    filter === "ALL" ? bookings : filter === "UNPAID" ? bookings.filter(b => b.billing?.penaltyDueCents > 0) : bookings.filter((b) => b.status === filter);
 
   if (loading) return <Loading message="Loading your bookings..." variant="list" />;
 
@@ -75,6 +98,7 @@ const MyBookingsPage = () => {
         <div className="alert alert-success">{successMessage}</div>
       )}
       <ErrorMessage message={error} onRetry={fetchBookings} />
+      {dueTotal > 0 && <div className="penalty-due-summary" role="status"><span>Outstanding overstay penalties <strong>${(dueTotal / 100).toFixed(2)}</strong></span><button className="btn btn-secondary btn-sm" onClick={() => setFilter("UNPAID")}>View unpaid</button></div>}
 
       {/* Filter */}
       <div className="zone-filter">
@@ -83,6 +107,7 @@ const MyBookingsPage = () => {
           { key: BOOKING_STATUS.CONFIRMED, label: "Active" },
           { key: BOOKING_STATUS.COMPLETED, label: "Completed" },
           { key: BOOKING_STATUS.CANCELLED, label: "Cancelled" },
+          { key: "UNPAID", label: "Payment due" },
         ].map(({ key, label }) => (
           <button
             key={key}
@@ -92,7 +117,7 @@ const MyBookingsPage = () => {
           >
             {label}{" "}
             {key !== "ALL" &&
-              `(${bookings.filter((b) => b.status === key).length})`}
+              `(${bookings.filter((b) => key === "UNPAID" ? b.billing?.penaltyDueCents > 0 : b.status === key).length})`}
           </button>
         ))}
       </div>
@@ -105,7 +130,7 @@ const MyBookingsPage = () => {
           <p>
             {filter === "ALL"
               ? "Find a space and reserve it to see your bookings here."
-              : `No ${filter.toLowerCase()} bookings.`}
+              : filter === "UNPAID" ? "All assessed penalties have been paid." : `No ${filter.toLowerCase()} bookings.`}
           </p>
           {filter === "ALL" ? <Link to="/parking" className="btn btn-primary btn-sm">Browse parking</Link> : <button className="btn btn-secondary btn-sm" onClick={() => setFilter("ALL")}>Show all bookings</button>}
         </div>
@@ -118,11 +143,21 @@ const MyBookingsPage = () => {
               key={booking._id}
               booking={booking}
               onCancel={(id) => setCancelId(id)}
+              onPayPenalty={setPayBooking}
             />
           ))}
         </div>
       )}
 
+      <ConfirmDialog
+        isOpen={!!payBooking}
+        title="Pay overstay penalty"
+        message={payBooking ? (isDemo && payBooking.isDemo ? `Confirm the ${(payBooking.billing.penaltyDueCents / 100).toFixed(2)} penalty payment. Demo Mode — no real money will be collected.` : `Pay ${(payBooking.billing.penaltyDueCents / 100).toFixed(2)} at the parking desk. An administrator will mark the penalty as paid after receiving cash. Online payments are not connected.`) : ""}
+        confirmText={isDemo ? "Confirm payment" : "Understood"}
+        onConfirm={handlePayPenalty}
+        onClose={() => setPayBooking(null)}
+        loading={paying}
+      />
       {/* Cancel Confirmation */}
       <ConfirmDialog
         isOpen={!!cancelId}

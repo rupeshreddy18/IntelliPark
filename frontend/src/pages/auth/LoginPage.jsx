@@ -11,8 +11,8 @@ import { FiEye, FiEyeOff } from "react-icons/fi";
  * Displays backend error messages on failure.
  */
 const LoginPage = () => {
-  const { login, isAuthenticated } = useAuth();
-  const [demoMode, setDemoMode] = useState("user");
+  const { login, isAuthenticated, isAdmin, startDemo, loading: checkingSession } = useAuth();
+  const [launchingDemo, setLaunchingDemo] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -21,9 +21,15 @@ const LoginPage = () => {
 
   // If already authenticated, redirect
   if (isAuthenticated) {
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to={isAdmin ? "/admin" : "/dashboard"} replace />;
   }
 
+  const launchDemo = async () => {
+    setLaunchingDemo(true); setError("");
+    try { await startDemo(); }
+    catch (error) { setError(error.message || "Could not start demo."); }
+    finally { setLaunchingDemo(false); }
+  };
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
@@ -51,55 +57,6 @@ const LoginPage = () => {
         {error && <div className="alert alert-error">{error}</div>}
 
         <form className="auth-form" onSubmit={handleSubmit}>
-          
-          {/* Role Toggle for Demo Purposes */}
-          <div style={{ display: "flex", gap: "0.5rem", marginBottom: "1.5rem", backgroundColor: "var(--gray-100)", padding: "0.25rem", borderRadius: "var(--border-radius)" }}>
-            <button
-              type="button"
-              onClick={() => {
-                setDemoMode("user");
-                setEmail("");
-                setPassword("");
-              }}
-              style={{
-                flex: 1,
-                padding: "0.5rem",
-                borderRadius: "calc(var(--border-radius) - 2px)",
-                border: "none",
-                cursor: "pointer",
-                fontWeight: 600,
-                backgroundColor: demoMode === "user" ? "#ffffff" : "transparent",
-                boxShadow: demoMode === "user" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                color: demoMode === "user" ? "var(--primary-600)" : "var(--text-secondary)",
-                transition: "all 0.2s"
-              }}
-            >
-              Continue as User
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setDemoMode("admin");
-                setEmail("");
-                setPassword("");
-              }}
-              style={{
-                flex: 1,
-                padding: "0.5rem",
-                borderRadius: "calc(var(--border-radius) - 2px)",
-                border: "none",
-                cursor: "pointer",
-                fontWeight: 600,
-                backgroundColor: demoMode === "admin" ? "#ffffff" : "transparent",
-                boxShadow: demoMode === "admin" ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
-                color: demoMode === "admin" ? "var(--primary-600)" : "var(--text-secondary)",
-                transition: "all 0.2s"
-              }}
-            >
-              Continue as Admin
-            </button>
-          </div>
-
           <div className="form-group">
             <label className="form-label" htmlFor="login-email">
               Email Address
@@ -157,7 +114,7 @@ const LoginPage = () => {
           <button
             type="submit"
             className="btn btn-primary btn-lg"
-            disabled={loading}
+            disabled={loading || launchingDemo || checkingSession}
           >
             {loading ? "Signing in..." : "Sign In"}
           </button>
@@ -165,16 +122,11 @@ const LoginPage = () => {
 
         <div className="auth-footer">
           Don't have an account? <Link to="/register">Create one</Link>
-          <div style={{ marginTop: "1rem", paddingTop: "1rem", borderTop: "1px solid var(--border-color)" }}>
-            {demoMode === "admin" ? (
-              <Link to="/admin" className="btn btn-outline btn-sm" style={{ width: "100%", justifyContent: "center" }}>
-                Explore Admin Dashboard (Guest Mode) →
-              </Link>
-            ) : (
-              <Link to="/parking" className="btn btn-outline btn-sm" style={{ width: "100%", justifyContent: "center" }}>
-                Explore Live Slots without Login →
-              </Link>
-            )}
+          <div className="auth-demo-entry">
+            <strong>Explore before signing in</strong>
+            <p>Try user and restricted admin features with shared parking availability. Your demo data resets after 10 days. No credentials required.</p>
+            <button type="button" className="btn btn-outline btn-sm" disabled={loading || launchingDemo || checkingSession} onClick={launchDemo}>{launchingDemo ? "Launching demo…" : "Launch Interactive Demo"}</button>
+            <Link to="/parking">Browse actual live slots</Link>
           </div>
         </div>
       </div>

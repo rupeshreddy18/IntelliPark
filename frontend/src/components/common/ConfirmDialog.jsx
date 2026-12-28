@@ -23,6 +23,8 @@ const ConfirmDialog = ({
   onConfirm,
   onClose,
   loading = false,
+  confirmDisabled = false,
+  children,
   variant = "warning", // 'warning' or 'danger'
 }) => {
   if (!isOpen) return null;
@@ -36,6 +38,7 @@ const ConfirmDialog = ({
           </div>
           <h3>{title}</h3>
           <p>{message}</p>
+          {children}
           <div className="confirm-dialog-actions">
             <button
               className="btn btn-secondary"
@@ -47,7 +50,7 @@ const ConfirmDialog = ({
             <button
               className={`btn ${variant === "danger" ? "btn-danger" : "btn-primary"}`}
               onClick={onConfirm}
-              disabled={loading}
+              disabled={loading || confirmDisabled}
             >
               {loading ? "Processing..." : confirmText}
             </button>

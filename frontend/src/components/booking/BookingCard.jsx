@@ -1,12 +1,13 @@
 import { formatDate, formatTime } from "../../utils/helpers";
-import { BOOKING_STATUS } from "../../utils/constants";
+import { BOOKING_STATUS, VEHICLES, vehicleTypeOf } from "../../utils/constants";
+import BookingBilling from "./BookingBilling";
 
 /**
  * BookingCard — Displays a single booking with its details and actions.
  */
-const BookingCard = ({ booking, onCancel, showUser = false }) => {
+const BookingCard = ({ booking, onCancel, onPayPenalty, showUser = false }) => {
   const statusClass = booking.status.toLowerCase();
-  const isCancellable = booking.status === BOOKING_STATUS.CONFIRMED;
+  const isCancellable = booking.status === BOOKING_STATUS.CONFIRMED && !booking.checkedInAt;
 
   return (
     <div className="booking-card">
@@ -30,15 +31,17 @@ const BookingCard = ({ booking, onCancel, showUser = false }) => {
             {booking.user.name} ({booking.user.email})
           </div>
         )}
+        <div className="booking-date">{VEHICLES[vehicleTypeOf(booking)].label} · {"$"}{booking.hourlyRate ?? VEHICLES[vehicleTypeOf(booking)].rate}/hr</div>
         <div className="booking-date">{formatDate(booking.bookingDate)}</div>
         <div className="booking-time">
-          {formatTime(booking.startTime)} — {formatTime(booking.endTime)}
+          {formatTime(booking.startTime)} — {formatTime(booking.endTime)}{booking.endTime <= booking.startTime ? " (next day)" : ""}
         </div>
-        {booking.totalCost !== undefined && (
+        {booking.totalCost !== undefined && !booking.billing?.penaltyCents && !booking.billing?.creditCents && (
           <div className="booking-cost">
             Total: ${booking.totalCost}
           </div>
         )}
+        <BookingBilling booking={booking} />
         <div style={{ marginTop: "0.5rem" }}>
           <span className={`booking-status ${statusClass}`}>
             {booking.status}
@@ -47,6 +50,7 @@ const BookingCard = ({ booking, onCancel, showUser = false }) => {
       </div>
 
       <div className="booking-actions">
+        {booking.billing?.penaltyDueCents > 0 && onPayPenalty && <button className="btn btn-primary btn-sm" onClick={() => onPayPenalty(booking)}>Pay penalty</button>}
         {onCancel && isCancellable && (
           <button
             className="btn btn-danger btn-sm"

@@ -10,6 +10,7 @@ export const SLOT_STATUS = {
   AVAILABLE: "AVAILABLE",
   OCCUPIED: "OCCUPIED",
   MAINTENANCE: "MAINTENANCE",
+  BLOCKED: "BLOCKED",
 };
 
 // Booking statuses
@@ -35,11 +36,13 @@ export const STATUS_COLORS = {
   COMPLETED: "#10b981", // Green
 };
 
-// Time slots for booking (1-hour increments, 06:00 to 22:00)
+// Time slots for booking (1-hour increments, all 24 hours)
 export const TIME_SLOTS = [];
-for (let hour = 6; hour <= 22; hour++) {
+for (let hour = 0; hour < 24; hour++) {
   TIME_SLOTS.push(`${String(hour).padStart(2, "0")}:00`);
 }
 
-// Billing
-export const HOURLY_RATE = 5; // $5 per hour
+// Vehicle-specific pricing. The server remains authoritative.
+export const VEHICLES = { CAR: { label: "Car", rate: 5, size: "Full-size space" }, BIKE: { label: "Bike", rate: 2, size: "Compact motorcycle space" } };
+export const vehicleTypeOf = slot => slot?.vehicleType === "BIKE" ? "BIKE" : "CAR";
+export const HOURLY_RATE = 5; // Legacy car rate

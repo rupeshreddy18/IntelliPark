@@ -5,12 +5,14 @@ import {
   Route,
   Navigate,
 } from "react-router-dom";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/routing/ProtectedRoute";
 import AdminRoute from "./components/routing/AdminRoute";
 import Navbar from "./components/common/Navbar";
 import Sidebar from "./components/common/Sidebar";
+import DemoSessionBar from "./components/common/DemoSessionBar";
+import Loading from "./components/common/Loading";
 
 // Auth pages
 import LoginPage from "./pages/auth/LoginPage";
@@ -37,6 +39,7 @@ import "./App.css";
  * Login and Register pages render without the layout.
  */
 const AppLayout = ({ children }) => {
+  const { loading, isDemo, demoVersion } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
   useCursorWake();
@@ -46,7 +49,8 @@ const AppLayout = ({ children }) => {
       <Sidebar isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="main-content">
         <Navbar onMenuToggle={() => window.matchMedia("(max-width: 768px)").matches ? setSidebarOpen(open => !open) : setDesktopSidebarOpen(open => !open)} />
-        {children}
+        <DemoSessionBar />
+        {loading ? <Loading message="Checking session…" /> : <Fragment key={(isDemo ? "demo" : "live") + demoVersion}>{children}</Fragment>}
       </div>
     </div>
   );
@@ -121,33 +125,41 @@ const App = () => {
           <Route
             path="/admin"
             element={
-              <AppLayout>
+              <AdminRoute>
+                <AppLayout>
                 <AdminDashboard />
               </AppLayout>
+              </AdminRoute>
             }
           />
           <Route
             path="/admin/slots"
             element={
-              <AppLayout>
+              <AdminRoute>
+                <AppLayout>
                 <ManageSlotsPage />
               </AppLayout>
+              </AdminRoute>
             }
           />
           <Route
             path="/admin/bookings"
             element={
-              <AppLayout>
+              <AdminRoute>
+                <AppLayout>
                 <ManageBookingsPage />
               </AppLayout>
+              </AdminRoute>
             }
           />
           <Route
             path="/admin/users"
             element={
-              <AppLayout>
+              <AdminRoute>
+                <AppLayout>
                 <ManageUsersPage />
               </AppLayout>
+              </AdminRoute>
             }
           />
 

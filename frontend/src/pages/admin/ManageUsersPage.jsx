@@ -10,7 +10,7 @@ import AdminGuestModal from "../../components/admin/AdminGuestModal";
  * ManageUsersPage — Admin view of all registered users.
  */
 const ManageUsersPage = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDemo } = useAuth();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -47,8 +47,8 @@ const ManageUsersPage = () => {
           actionName="view registered user data" 
         />
         <div className="page-header">
-          <h1>Manage Users</h1>
-          <p>View all registered users</p>
+          <h1>{isDemo ? "Sample Users" : "Manage Users"}</h1>
+          <p>{isDemo ? "Your demo account only — real customer details are private" : "View all registered users"}</p>
         </div>
       </div>
     );
@@ -86,7 +86,7 @@ const ManageUsersPage = () => {
             ) : (
               users.map((user) => (
                 <tr key={user._id}>
-                  <td style={{ fontWeight: 600 }}>{user.name}</td>
+                  <td style={{ fontWeight: 600 }}>{user.name}{user.isDemo ? " (Demo)" : ""}</td>
                   <td>{user.email}</td>
                   <td>
                     <span

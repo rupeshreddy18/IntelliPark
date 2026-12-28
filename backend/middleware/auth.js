@@ -44,7 +44,7 @@ const protect = async (req, res, next) => {
     // 3. Check if user still exists (they might have been deleted)
     const user = await User.findById(decoded.id);
 
-    if (!user) {
+    if (!user || user.isDemo) {
       return next(new AppError("User no longer exists.", 401));
     }
 

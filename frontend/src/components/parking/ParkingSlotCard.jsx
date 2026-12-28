@@ -1,4 +1,4 @@
-import { SLOT_STATUS } from "../../utils/constants";
+import { SLOT_STATUS, VEHICLES, vehicleTypeOf } from "../../utils/constants";
 
 /**
  * ParkingSlotCard — Displays a single parking slot with its status.
@@ -12,15 +12,17 @@ import { SLOT_STATUS } from "../../utils/constants";
  */
 const ParkingSlotCard = ({ slot, onBook, bookingDisabled = false }) => {
   const statusClass = slot.status.toLowerCase();
-  const isBookable = slot.status === SLOT_STATUS.AVAILABLE && !bookingDisabled;
+  const scheduledBlock = slot.status === SLOT_STATUS.BLOCKED && !!slot.blockedUntil;
+  const isBookable = (slot.status === SLOT_STATUS.AVAILABLE || scheduledBlock) && !bookingDisabled;
+  const vehicle = VEHICLES[vehicleTypeOf(slot)];
 
   return (
     <div className={`parking-slot-card ${statusClass}`}>
       <div className="slot-number">{slot.slotNumber}</div>
-      <div className="slot-zone">Zone {slot.zone}</div>
+      <div className="slot-zone">Zone {slot.zone} · {vehicle.label} · {"$"}{slot.hourlyRate ?? vehicle.rate}/hr</div>
       <div className={`slot-status-badge ${statusClass}`}>
         <span className={`slot-status-dot ${statusClass}`}></span>
-        {statusClass.charAt(0).toUpperCase() + statusClass.slice(1)}
+        {slot.overstaying && slot.status === SLOT_STATUS.OCCUPIED ? "Overstaying" : statusClass.charAt(0).toUpperCase() + statusClass.slice(1)}
       </div>
       {onBook && (
         <button
@@ -29,7 +31,7 @@ const ParkingSlotCard = ({ slot, onBook, bookingDisabled = false }) => {
           disabled={!isBookable}
           aria-label={`Book parking slot ${slot.slotNumber}`}
         >
-          {slot.status === SLOT_STATUS.AVAILABLE ? "Book slot" : "Unavailable"}
+          {slot.status === SLOT_STATUS.AVAILABLE ? "Book slot" : scheduledBlock ? "Check times" : "Unavailable"}
         </button>
       )}
     </div>

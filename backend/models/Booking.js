@@ -18,6 +18,15 @@ const mongoose = require("mongoose");
  * These are MongoDB "references" (like foreign keys in SQL).
  * Mongoose can "populate" them to fetch the full user/slot documents.
  */
+const overstaySchema = new mongoose.Schema({
+  policyVersion: String,
+  settledAt: Date,
+  overdueMinutes: { type: Number, min: 0 },
+  billableMinutes: { type: Number, min: 0 },
+  penaltyCents: { type: Number, min: 0 },
+  credits: [{ _id: false, bookingId: { type: mongoose.Schema.Types.ObjectId, ref: "Booking" }, amountCents: { type: Number, min: 0 }, blockedMinutes: { type: Number, min: 0 } }],
+}, { _id: false });
+
 const bookingSchema = new mongoose.Schema({
   user: {
     type: mongoose.Schema.Types.ObjectId,
@@ -54,11 +63,29 @@ const bookingSchema = new mongoose.Schema({
     },
     default: "CONFIRMED",
   },
+  vehicleType: { type: String, enum: ["CAR", "BIKE"], default: "CAR" },
+  hourlyRate: { type: Number, min: 0 }, // price snapshot (legacy bookings are cars at $5/h)
   totalCost: {
     type: Number,
     required: [true, "Total cost is required"],
     min: [0, "Total cost cannot be negative"],
   },
+  // Verified arrival/departure, independent of the scheduled reservation.
+  checkedInAt: Date,
+  checkedOutAt: Date,
+  cancelledAt: Date,
+  noShow: { type: Boolean, default: false },
+  overstay: { type: overstaySchema, default: undefined },
+  // A penalty is settled independently of the original parking price.
+  penaltyPayment: { type: new mongoose.Schema({
+    amountCents: { type: Number, required: true, min: 1 },
+    method: { type: String, enum: ["CASH", "DEMO_PAYMENT"], required: true },
+    paidAt: { type: Date, required: true },
+    recordedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  }, { _id: false }), default: undefined },
+  // Only one-click demo accounts and reservations carry an expiry.
+  isDemo: { type: Boolean, default: false },
+  demoExpiresAt: { type: Date, required: function () { return this.isDemo === true; } },
   createdAt: {
     type: Date,
     default: Date.now,
@@ -102,6 +129,11 @@ bookingSchema.index(
     partialFilterExpression: { status: "CONFIRMED" },
   },
 );
+
+bookingSchema.index({ demoExpiresAt: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { isDemo: true } });
+
+bookingSchema.index({ "overstay.credits.bookingId": 1 });
+bookingSchema.index({ parkingSlot: 1, status: 1, checkedInAt: 1, checkedOutAt: 1 });
 
 const Booking = mongoose.model("Booking", bookingSchema);
 

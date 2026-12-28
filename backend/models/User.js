@@ -44,6 +44,9 @@ const userSchema = new mongoose.Schema({
     },
     default: "user",
   },
+  // Only one-click demo accounts and reservations carry an expiry.
+  isDemo: { type: Boolean, default: false },
+  demoExpiresAt: { type: Date, required: function () { return this.isDemo === true; } },
   createdAt: {
     type: Date,
     default: Date.now,
@@ -81,6 +84,8 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
 };
 
 // Index: email is already unique (defined above), which creates an index automatically.
+
+userSchema.index({ demoExpiresAt: 1 }, { expireAfterSeconds: 0, partialFilterExpression: { isDemo: true } });
 
 const User = mongoose.model("User", userSchema);
 

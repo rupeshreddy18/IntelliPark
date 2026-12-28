@@ -7,7 +7,9 @@ import { FiMenu, FiLogOut, FiSun, FiMoon, FiChevronDown } from "react-icons/fi";
  * Navbar — Top navigation bar.
  */
 const Navbar = ({ onMenuToggle }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, isDemo, startDemo, loading } = useAuth();
+  const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState("");
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -26,10 +28,16 @@ const Navbar = ({ onMenuToggle }) => {
     }
   }, [isDark]);
 
+  const launchDemo = async () => {
+    setLaunching(true); setLaunchError("");
+    try { const result = await startDemo(); navigate(result.user.role === "admin" ? "/admin" : "/dashboard"); }
+    catch (error) { setLaunchError(error.message); }
+    finally { setLaunching(false); }
+  };
   const handleLogout = async () => {
     try {
       await logout();
-      navigate("/login");
+      navigate(isDemo ? "/parking" : "/login");
     } catch (error) {
       console.error("Logout failed:", error);
     }
@@ -105,12 +113,14 @@ const Navbar = ({ onMenuToggle }) => {
               <div className="dropdown-divider"></div>
               <button onClick={handleLogout} className="dropdown-item text-danger">
                 <FiLogOut style={{ marginRight: "0.5rem" }} />
-                Logout
+                {isDemo ? "Exit demo" : "Logout"}
               </button>
             </div>
           </div>
         ) : (
           <div className="navbar-guest-actions">
+            <button type="button" className="btn btn-primary btn-sm navbar-demo-launch" onClick={launchDemo} disabled={loading || launching}>{launching ? "Launching…" : "Try Demo"}</button>
+            {launchError && <div className="navbar-demo-error" role="alert">{launchError}</div>}
             <button
               className="btn btn-outline btn-sm"
               onClick={() => navigate("/login")}
@@ -118,7 +128,7 @@ const Navbar = ({ onMenuToggle }) => {
               Sign In
             </button>
             <button
-              className="btn btn-primary btn-sm"
+              className="btn btn-outline btn-sm navbar-create-account"
               onClick={() => navigate("/register")}
             >
               Create Account

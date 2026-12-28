@@ -1,7 +1,13 @@
+const withLocks = require("../utils/bookingLocks");
 const User = require("../models/User");
 const ParkingSlot = require("../models/ParkingSlot");
 const Booking = require("../models/Booking");
 const AppError = require("../utils/AppError");
+const getSharedSlots = require("../utils/sharedAvailability");
+const { visibleRecords } = require("../utils/demoRecordFilters");
+const { attachBilling } = require("../utils/bookingBilling");
+const { recordCashPayment } = require("../utils/penaltyPayments");
+const { checkInReservation, completeReservation } = require("../utils/parkingAttendance");
 
 /**
  * @route   GET /api/admin/stats
@@ -14,32 +20,31 @@ const AppError = require("../utils/AppError");
 const getStats = async (req, res, next) => {
   try {
     // Slot statistics
-    const totalSlots = await ParkingSlot.countDocuments();
-    const availableSlots = await ParkingSlot.countDocuments({
-      status: "AVAILABLE",
-    });
-    const occupiedSlots = await ParkingSlot.countDocuments({
-      status: "OCCUPIED",
-    });
-    const maintenanceSlots = await ParkingSlot.countDocuments({
-      status: "MAINTENANCE",
-    });
+    const slots = await getSharedSlots({},new Date(),req.user?.isDemo ? req.user._id : null);
+    const totalSlots = slots.length;
+    const availableSlots = slots.filter(slot => slot.status === "AVAILABLE").length;
+    const occupiedSlots = slots.filter(slot => slot.status === "OCCUPIED").length;
+    const blockedSlots = slots.filter(slot => slot.status === "BLOCKED").length;
+    const maintenanceSlots = slots.filter(slot => slot.status === "MAINTENANCE").length;
 
     // Booking statistics
-    const totalBookings = await Booking.countDocuments();
+    const totalBookings = await Booking.countDocuments(visibleRecords());
     const activeBookings = await Booking.countDocuments({
+      ...visibleRecords(),
       status: "CONFIRMED",
     });
     const cancelledBookings = await Booking.countDocuments({
+      ...visibleRecords(),
       status: "CANCELLED",
     });
     const completedBookings = await Booking.countDocuments({
+      ...visibleRecords(),
       status: "COMPLETED",
     });
 
     // User statistics
-    const totalUsers = await User.countDocuments();
-    const adminUsers = await User.countDocuments({ role: "admin" });
+    const totalUsers = await User.countDocuments(visibleRecords());
+    const adminUsers = await User.countDocuments({ ...visibleRecords(), role: "admin" });
 
     res.status(200).json({
       success: true,
@@ -49,6 +54,7 @@ const getStats = async (req, res, next) => {
           available: availableSlots,
           occupied: occupiedSlots,
           maintenance: maintenanceSlots,
+          blocked: blockedSlots,
         },
         bookings: {
           total: totalBookings,
@@ -78,7 +84,7 @@ const getStats = async (req, res, next) => {
  */
 const getUsers = async (req, res, next) => {
   try {
-    const users = await User.find().sort({ createdAt: -1 });
+    const users = await User.find(visibleRecords()).sort({ createdAt: -1 });
 
     res.status(200).json({
       success: true,
@@ -97,7 +103,7 @@ const getUsers = async (req, res, next) => {
  */
 const getAllBookings = async (req, res, next) => {
   try {
-    const bookings = await Booking.find()
+    const bookings = await Booking.find(visibleRecords())
       .populate("user", "name email")
       .populate("parkingSlot", "slotNumber zone status")
       .sort({ createdAt: -1 });
@@ -105,7 +111,7 @@ const getAllBookings = async (req, res, next) => {
     res.status(200).json({
       success: true,
       count: bookings.length,
-      bookings,
+      bookings: await attachBilling(bookings),
     });
   } catch (error) {
     next(error);
@@ -122,57 +128,13 @@ const getAllBookings = async (req, res, next) => {
  *
  * Only CONFIRMED bookings can be completed.
  */
+const checkInBooking = async (req, res, next) => {
+  try { res.json({ success: true, booking: await checkInReservation(req.params.id) }); }
+  catch (error) { next(error); }
+};
 const completeBooking = async (req, res, next) => {
-  try {
-    const booking = await Booking.findById(req.params.id);
-
-    if (!booking) {
-      return next(new AppError("Booking not found.", 404));
-    }
-
-    if (booking.status !== "CONFIRMED") {
-      return next(
-        new AppError(
-          `Cannot complete a booking that is ${booking.status.toLowerCase()}.`,
-          400,
-        ),
-      );
-    }
-
-    booking.status = "COMPLETED";
-    await booking.save();
-
-    // Update slot status
-    const ParkingSlotModel = require("../models/ParkingSlot");
-    const slot = await ParkingSlotModel.findById(booking.parkingSlot);
-    if (slot && slot.status !== "MAINTENANCE") {
-      // Check if there's another active booking right now
-      const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-
-      const anotherActive = await Booking.findOne({
-        parkingSlot: slot._id,
-        bookingDate: today,
-        status: "CONFIRMED",
-        startTime: { $lte: currentTime },
-        endTime: { $gt: currentTime },
-      });
-
-      slot.status = anotherActive ? "OCCUPIED" : "AVAILABLE";
-      await slot.save();
-    }
-
-    await booking.populate("user", "name email");
-    await booking.populate("parkingSlot", "slotNumber zone status");
-
-    res.status(200).json({
-      success: true,
-      booking,
-    });
-  } catch (error) {
-    next(error);
-  }
+  try { res.json({ success: true, booking: await completeReservation(req.params.id) }); }
+  catch (error) { next(error); }
 };
 
 /**
@@ -180,9 +142,9 @@ const completeBooking = async (req, res, next) => {
  * @desc    Admin cancel any booking
  * @access  Admin only
  */
-const adminCancelBooking = async (req, res, next) => {
+const adminCancelBookingUnlocked = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    let booking = await Booking.findOne({ _id: req.params.id, ...visibleRecords() });
 
     if (!booking) {
       return next(new AppError("Booking not found.", 404));
@@ -197,28 +159,10 @@ const adminCancelBooking = async (req, res, next) => {
       );
     }
 
-    booking.status = "CANCELLED";
-    await booking.save();
+    booking = await Booking.findOneAndUpdate({ _id: booking._id, status: "CONFIRMED", checkedInAt: null }, { $set: { status: "CANCELLED", cancelledAt: new Date() } }, { new: true });
+    if (!booking) return next(new AppError("A checked-in booking must be checked out instead of cancelled.", 409));
 
-    // Update slot status
-    const slot = await ParkingSlot.findById(booking.parkingSlot);
-    if (slot && slot.status !== "MAINTENANCE") {
-      const now = new Date();
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-
-      const anotherActive = await Booking.findOne({
-        parkingSlot: slot._id,
-        bookingDate: today,
-        status: "CONFIRMED",
-        startTime: { $lte: currentTime },
-        endTime: { $gt: currentTime },
-        _id: { $ne: booking._id },
-      });
-
-      slot.status = anotherActive ? "OCCUPIED" : "AVAILABLE";
-      await slot.save();
-    }
+    // Read-time availability automatically releases a cancelled reservation.
 
     await booking.populate("user", "name email");
     await booking.populate("parkingSlot", "slotNumber zone status");
@@ -232,10 +176,25 @@ const adminCancelBooking = async (req, res, next) => {
   }
 };
 
+const adminCancelBooking = async (req, res, next) => {
+  try {
+    const initial = await Booking.findOne({ _id: req.params.id, ...visibleRecords() });
+    if (!initial) return next(new AppError("Booking not found.", 404));
+    await withLocks(["slot:" + initial.parkingSlot], () => adminCancelBookingUnlocked(req, res, next));
+  } catch (error) { next(error); }
+};
+
+const markPenaltyPaid = async (req, res, next) => {
+  try { res.json({ success: true, booking: await recordCashPayment(req.params.id, req.user._id) }); }
+  catch (error) { next(error); }
+};
+
 module.exports = {
+  markPenaltyPaid,
   getStats,
   getUsers,
   getAllBookings,
+  checkInBooking,
   completeBooking,
   adminCancelBooking,
 };

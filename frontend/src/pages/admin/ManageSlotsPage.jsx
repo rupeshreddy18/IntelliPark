@@ -4,15 +4,17 @@ import { useAuth } from "../../context/AuthContext";
 import Loading from "../../components/common/Loading";
 import ErrorMessage from "../../components/common/ErrorMessage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
+import SlotBlocksModal from "../../components/admin/SlotBlocksModal";
 import AdminGuestModal from "../../components/admin/AdminGuestModal";
 import { FiPlus, FiEdit2, FiTrash2, FiX } from "react-icons/fi";
-import { SLOT_STATUS } from "../../utils/constants";
+import { SLOT_STATUS, VEHICLES, vehicleTypeOf } from "../../utils/constants";
 
 /**
  * ManageSlotsPage — Admin CRUD for parking slots.
  */
 const ManageSlotsPage = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDemo } = useAuth();
+  const [blockSlot, setBlockSlot] = useState(null);
   const [slots, setSlots] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -37,6 +39,7 @@ const ManageSlotsPage = () => {
   const [formData, setFormData] = useState({
     slotNumber: "",
     zone: "",
+    vehicleType: "CAR",
     status: "AVAILABLE",
   });
   const [formLoading, setFormLoading] = useState(false);
@@ -48,10 +51,14 @@ const ManageSlotsPage = () => {
 
   useEffect(() => {
     fetchSlots();
-  }, []);
+    const refresh=()=>{if(!document.hidden)fetchSlots(false);};
+    const timer=window.setInterval(refresh,30000);
+    window.addEventListener("focus",refresh);
+    return ()=>{window.clearInterval(timer);window.removeEventListener("focus",refresh);};
+  }, [isDemo]);
 
-  const fetchSlots = async () => {
-    setLoading(true);
+  const fetchSlots = async (foreground = true) => {
+    if(foreground) setLoading(true);
     setError("");
     try {
       const response = await parkingAPI.getAll();
@@ -66,7 +73,7 @@ const ManageSlotsPage = () => {
   const openAddForm = () => {
     if (!requireAdmin("add new parking slots")) return;
     setEditingSlot(null);
-    setFormData({ slotNumber: "", zone: "", status: "AVAILABLE" });
+    setFormData({ slotNumber: "", zone: "", vehicleType: "CAR", status: "AVAILABLE" });
     setFormError("");
     setShowForm(true);
   };
@@ -77,7 +84,8 @@ const ManageSlotsPage = () => {
     setFormData({
       slotNumber: slot.slotNumber,
       zone: slot.zone,
-      status: slot.status,
+      vehicleType: vehicleTypeOf(slot),
+      status: slot.physicalStatus || slot.status,
     });
     setFormError("");
     setShowForm(true);
@@ -146,9 +154,9 @@ const ManageSlotsPage = () => {
       >
         <div>
           <h1>Manage Slots</h1>
-          <p>Add, edit, and manage parking slots</p>
+          <p>{isDemo ? "Shared parking slots · Manage your demo blocks" : "Add, edit, and manage parking slots"}</p>
         </div>
-        <button className="btn btn-primary" onClick={openAddForm}>
+        <button className="btn btn-primary" onClick={openAddForm} disabled={isDemo} title={isDemo ? "Real administrator required" : undefined}>
           <FiPlus /> Add Slot
         </button>
       </div>
@@ -156,6 +164,7 @@ const ManageSlotsPage = () => {
       {success && <div className="alert alert-success">{success}</div>}
       <ErrorMessage message={error} />
 
+      {blockSlot && <SlotBlocksModal slot={blockSlot} onClose={()=>setBlockSlot(null)} onChange={()=>fetchSlots(false)}/>}
       {/* Add/Edit Form Modal */}
       {showForm && (
         <div className="modal-overlay" onClick={() => setShowForm(false)}>
@@ -208,6 +217,7 @@ const ManageSlotsPage = () => {
                 />
               </div>
 
+              <div className="form-group"><label className="form-label" htmlFor="slot-vehicle">Vehicle type</label><select id="slot-vehicle" className="form-select" value={formData.vehicleType} onChange={e=>setFormData({...formData,vehicleType:e.target.value})}>{Object.entries(VEHICLES).map(([key,v])=><option key={key} value={key}>{v.label} · {"$"}{v.rate}/hr</option>)}</select></div>
               <div className="form-group">
                 <label className="form-label" htmlFor="slot-status">
                   Status
@@ -259,6 +269,7 @@ const ManageSlotsPage = () => {
             <tr>
               <th>Slot Number</th>
               <th>Zone</th>
+              <th>Vehicle</th>
               <th>Status</th>
               <th>Actions</th>
             </tr>
@@ -267,7 +278,7 @@ const ManageSlotsPage = () => {
             {slots.length === 0 ? (
               <tr>
                 <td
-                  colSpan="4"
+                  colSpan="5"
                   style={{ textAlign: "center", padding: "2rem" }}
                 >
                   {error ? "Parking slots could not be loaded." : "No parking slots found. Add a slot to get started."}
@@ -278,6 +289,7 @@ const ManageSlotsPage = () => {
                 <tr key={slot._id}>
                   <td style={{ fontWeight: 600 }}>{slot.slotNumber}</td>
                   <td>Zone {slot.zone}</td>
+                  <td>{VEHICLES[vehicleTypeOf(slot)].label} · {"$"}{slot.hourlyRate ?? VEHICLES[vehicleTypeOf(slot)].rate}/hr</td>
                   <td>
                     <span
                       className={`slot-status-badge ${slot.status.toLowerCase()}`}
@@ -289,10 +301,12 @@ const ManageSlotsPage = () => {
                     </span>
                   </td>
                   <td>
-                    <div style={{ display: "flex", gap: "0.5rem" }}>
+                    <div style={{ display: "flex", gap: "0.5rem", flexWrap:"wrap" }}>
+                      <button className="btn btn-secondary btn-sm" onClick={()=>{if(requireAdmin("manage slot blocks")) setBlockSlot(slot)}}>Manage blocks</button>
                       <button
                         className="btn btn-secondary btn-sm"
                         onClick={() => openEditForm(slot)}
+                        disabled={isDemo}
                         aria-label={`Edit slot ${slot.slotNumber}`}
                       >
                         <FiEdit2 />
@@ -305,6 +319,7 @@ const ManageSlotsPage = () => {
                           }
                         }}
                         aria-label={`Delete slot ${slot.slotNumber}`}
+                        disabled={isDemo}
                       >
                         <FiTrash2 />
                       </button>

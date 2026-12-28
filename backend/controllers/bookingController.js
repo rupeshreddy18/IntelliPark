@@ -1,75 +1,28 @@
 const Booking = require("../models/Booking");
 const ParkingSlot = require("../models/ParkingSlot");
 const AppError = require("../utils/AppError");
+const mongoose = require("mongoose");
+const withLocks = require("../utils/bookingLocks");
+const { visibleRecords, expiredDemoRecords } = require("../utils/demoRecordFilters");
+const { attachBilling } = require("../utils/bookingBilling");
+const { bounds, dayStart, shiftDay, parseBookingDate, overlaps, relativeMinutes } = require("../utils/bookingSchedule");
 
-const HOURLY_RATE = 5; // $5 per hour
+const { validVehicle, typeOf, rateFor } = require("../utils/vehiclePricing");
+const { blockedDuring, intervalsForDay } = require("../utils/parkingBlocks");
 
-/**
- * Helper: Check if a booking's time range overlaps with existing confirmed bookings.
- *
- * Two time ranges overlap if:
- *   existingStart < newEnd AND existingEnd > newStart
- *
- * Example:
- *   Existing: 09:00 - 12:00
- *   New:      11:00 - 14:00
- *   → 09:00 < 14:00 AND 12:00 > 11:00 → OVERLAP ✓
- *
- *   Existing: 09:00 - 12:00
- *   New:      12:00 - 14:00
- *   → 09:00 < 14:00 AND 12:00 > 12:00 → NO OVERLAP (back-to-back is OK)
- */
-const checkOverlap = async (
-  parkingSlotId,
-  bookingDate,
-  startTime,
-  endTime,
-  excludeBookingId = null,
-) => {
-  const query = {
-    parkingSlot: parkingSlotId,
-    bookingDate: bookingDate,
+// Candidate arrivals can precede the requested date by one day or occur
+// on the departure date. This includes overnight reservations in either direction.
+// Slot and user locks serialize the complete overlap check and insert.
+async function checkOverlap(filter, requested) {
+  const interval = bounds(requested);
+  const candidates = await Booking.find({
+    ...visibleRecords(),
+    ...filter,
+    bookingDate: { $gte: shiftDay(interval.start, -1), $lte: dayStart(interval.end) },
     status: "CONFIRMED",
-    startTime: { $lt: endTime },
-    endTime: { $gt: startTime },
-  };
-
-  // When updating a booking, exclude itself from the overlap check
-  if (excludeBookingId) {
-    query._id = { $ne: excludeBookingId };
-  }
-
-  const overlapping = await Booking.findOne(query);
-  return overlapping;
-};
-
-/**
- * Helper: Update slot status based on current bookings.
- *
- * A slot is OCCUPIED if it has any CONFIRMED booking for today
- * that covers the current time. Otherwise it's AVAILABLE
- * (unless it's in MAINTENANCE).
- */
-const updateSlotStatus = async (slotId) => {
-  const slot = await ParkingSlot.findById(slotId);
-  if (!slot || slot.status === "MAINTENANCE") return;
-
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-
-  // Check if there's a confirmed booking for this slot right now
-  const activeNow = await Booking.findOne({
-    parkingSlot: slotId,
-    bookingDate: today,
-    status: "CONFIRMED",
-    startTime: { $lte: currentTime },
-    endTime: { $gt: currentTime },
-  });
-
-  slot.status = activeNow ? "OCCUPIED" : "AVAILABLE";
-  await slot.save();
-};
+  }).select("bookingDate startTime endTime").lean();
+  return candidates.some(row => overlaps(interval, bounds(row)));
+}
 
 /**
  * @route   POST /api/bookings
@@ -83,7 +36,7 @@ const updateSlotStatus = async (slotId) => {
  *   2. Slot exists
  *   3. Slot is not under MAINTENANCE
  *   4. Date is valid and not in the past
- *   5. Start time < End time
+ *   5. Valid clock times; end at or before start means next day
  *   6. No overlapping CONFIRMED booking for this slot at this time
  *   7. User doesn't have an overlapping booking (any slot) at this time
  *
@@ -92,9 +45,9 @@ const updateSlotStatus = async (slotId) => {
  *   - Database-level: partial unique index on (parkingSlot, bookingDate, startTime)
  *     where status='CONFIRMED' rejects concurrent duplicates
  */
-const createBooking = async (req, res, next) => {
+const createBookingUnlocked = async (req, res, next) => {
   try {
-    const { parkingSlotId, bookingDate, startTime, endTime } = req.body;
+    const { parkingSlotId, bookingDate, startTime, endTime, vehicleType = "CAR" } = req.body;
 
     // --- Validation ---
 
@@ -103,6 +56,10 @@ const createBooking = async (req, res, next) => {
     if (!slot) {
       return next(new AppError("Parking slot not found.", 404));
     }
+
+    if (!validVehicle(vehicleType)) return next(new AppError("Choose Car or Bike.", 400));
+    if (typeOf(slot) !== vehicleType) return next(new AppError("This parking slot is reserved for a different vehicle type.", 409));
+    const hourlyRate = rateFor(vehicleType);
 
     // 2. Check slot is not under maintenance
     if (slot.status === "MAINTENANCE") {
@@ -114,26 +71,23 @@ const createBooking = async (req, res, next) => {
       );
     }
 
-    // 3. Parse and validate the booking date
-    const parsedDate = new Date(bookingDate);
-    if (isNaN(parsedDate.getTime())) {
-      return next(new AppError("Invalid booking date.", 400));
+    if (req.user.isDemo && (!req.demoSession || req.demoSession.expiresAt <= new Date())) {
+      return next(new AppError("Demo expired. Launch a fresh session.", 401));
+    }
+    if (req.user.isDemo && slot.status !== "AVAILABLE") {
+      return next(new AppError("Choose an available slot for your demo booking.", 409));
     }
 
-    // Normalize to midnight (remove time component)
-    const normalizedDate = new Date(
-      parsedDate.getFullYear(),
-      parsedDate.getMonth(),
-      parsedDate.getDate(),
-    );
+    const physicalOccupant = await Booking.findOne({ parkingSlot: parkingSlotId, status: "CONFIRMED", isDemo: { $ne: true }, checkedInAt: { $ne: null }, checkedOutAt: null });
+    if (physicalOccupant && +new Date() > +bounds(physicalOccupant).end) {
+      return next(new AppError("The previous vehicle is overstaying. Choose another slot until its departure is verified.", 409));
+    }
 
-    // 4. Check booking is not in the past
+    // 3. Parse the arrival date as a calendar date, not a UTC instant.
+    const normalizedDate = parseBookingDate(bookingDate);
+    if (!normalizedDate) return next(new AppError("Invalid booking date.", 400));
     const today = new Date();
-    const todayNormalized = new Date(
-      today.getFullYear(),
-      today.getMonth(),
-      today.getDate(),
-    );
+    const todayNormalized = dayStart(today);
 
     if (normalizedDate < todayNormalized) {
       return next(new AppError("Cannot book a slot in the past.", 400));
@@ -141,16 +95,17 @@ const createBooking = async (req, res, next) => {
 
     // 5. Validate time format (HH:MM)
     const timeRegex = /^([01]\d|2[0-3]):([0-5]\d)$/;
-    if (!timeRegex.test(startTime) || !timeRegex.test(endTime)) {
+    if (typeof startTime !== "string" || typeof endTime !== "string" || !timeRegex.test(startTime) || !timeRegex.test(endTime)) {
       return next(
         new AppError("Time must be in HH:MM format (e.g., 09:00).", 400),
       );
     }
 
-    // 6. Start time must be before end time
-    if (startTime >= endTime) {
-      return next(new AppError("Start time must be before end time.", 400));
-    }
+    // 6. An earlier or equal departure clock time means the next day.
+    const requested = { bookingDate: normalizedDate, startTime, endTime };
+    const interval = bounds(requested);
+    const durationMinutes = relativeMinutes(interval.end, normalizedDate) - relativeMinutes(interval.start, normalizedDate);
+    if (durationMinutes <= 0 || durationMinutes > 1440) return next(new AppError("Choose a reservation of up to 24 hours.", 400));
 
     // 7. If booking is today, start time must not be in the past
     if (normalizedDate.getTime() === todayNormalized.getTime()) {
@@ -160,13 +115,23 @@ const createBooking = async (req, res, next) => {
       }
     }
 
+    // Demo reservations share the actual booking inventory, so bound their
+    // capacity and lifespan. Ordinary users keep the existing booking rules.
+    if (req.user.isDemo) {
+      if (!/^(?:[01]\d|2[0-3]):00$/.test(startTime) || !/^(?:[01]\d|2[0-3]):00$/.test(endTime)) return next(new AppError("Choose a whole-hour start and end time.", 400));
+      if (durationMinutes > 240) return next(new AppError("Demo reservations can be up to 4 hours.", 400));
+      if (interval.end > req.demoSession.expiresAt) return next(new AppError("Choose a time before your demo expires in 10 days.", 400));
+      const ownConfirmed = await Booking.find({ user: req.user._id, isDemo: true, status: "CONFIRMED", demoExpiresAt: { $gt: new Date() }, bookingDate: { $gte: shiftDay(todayNormalized, -1) } }).select("bookingDate startTime endTime").lean();
+      const existing = ownConfirmed.filter(row => +bounds(row).end > +today).length;
+      if (existing >= 2) return next(new AppError("Demo accounts can hold two confirmed reservations. Cancel one to make another.", 409));
+    }
+    // Release expired demo bookings even if background TTL cleanup has not run.
+    await Booking.deleteMany(expiredDemoRecords());
+
+    if (await blockedDuring(parkingSlotId, interval, req.user?.isDemo ? req.user._id : null)) return next(new AppError("This slot is blocked during the selected time.", 409));
+
     // 8. Check for overlapping bookings on this slot
-    const slotOverlap = await checkOverlap(
-      parkingSlotId,
-      normalizedDate,
-      startTime,
-      endTime,
-    );
+    const slotOverlap = await checkOverlap({ parkingSlot: parkingSlotId }, requested);
     if (slotOverlap) {
       return next(
         new AppError(
@@ -177,13 +142,7 @@ const createBooking = async (req, res, next) => {
     }
 
     // 9. Check if the USER already has a booking at this time (any slot)
-    const userOverlap = await Booking.findOne({
-      user: req.user._id,
-      bookingDate: normalizedDate,
-      status: "CONFIRMED",
-      startTime: { $lt: endTime },
-      endTime: { $gt: startTime },
-    });
+    const userOverlap = await checkOverlap({ user: req.user._id }, requested);
 
     if (userOverlap) {
       return next(
@@ -195,10 +154,7 @@ const createBooking = async (req, res, next) => {
     }
 
     // --- Calculate Total Cost ---
-    const startHour = parseInt(startTime.split(":")[0], 10);
-    const endHour = parseInt(endTime.split(":")[0], 10);
-    const durationHours = endHour - startHour;
-    const totalCost = durationHours * HOURLY_RATE;
+    const totalCost = Math.round(durationMinutes * hourlyRate * 100 / 60) / 100;
 
     // --- Create the booking ---
     // The partial unique index provides database-level double-booking protection
@@ -210,8 +166,11 @@ const createBooking = async (req, res, next) => {
         bookingDate: normalizedDate,
         startTime,
         endTime,
+        vehicleType,
+        hourlyRate,
         totalCost,
         status: "CONFIRMED",
+        ...(req.user.isDemo ? { isDemo: true, demoExpiresAt: req.demoSession.expiresAt } : {}),
       });
     } catch (error) {
       // If the partial unique index catches a concurrent duplicate
@@ -226,8 +185,8 @@ const createBooking = async (req, res, next) => {
       throw error;
     }
 
-    // Update slot status
-    await updateSlotStatus(parkingSlotId);
+    // Scheduled occupancy is derived on read (including overnight). Do not
+    // persist a temporary reservation as the physical/manual slot status.
 
     // Populate slot details for the response
     await booking.populate("parkingSlot", "slotNumber zone status");
@@ -249,16 +208,24 @@ const createBooking = async (req, res, next) => {
  * USER DATA ISOLATION: Only returns bookings where booking.user === req.user._id
  * A user can NEVER see another user's bookings through this endpoint.
  */
+const createBooking = async (req, res, next) => {
+  try {
+    const slotId = req.body?.parkingSlotId;
+    if (typeof slotId !== "string" || !mongoose.isValidObjectId(slotId)) return next(new AppError("Invalid parking slot.", 400));
+    await withLocks(["slot:" + slotId.toLowerCase(), "user:" + req.user._id], () => createBookingUnlocked(req, res, next));
+  } catch (error) { next(error); }
+};
+
 const getMyBookings = async (req, res, next) => {
   try {
-    const bookings = await Booking.find({ user: req.user._id })
+    const bookings = await Booking.find({ user: req.user._id, ...visibleRecords() })
       .populate("parkingSlot", "slotNumber zone status")
       .sort({ bookingDate: -1, startTime: -1 });
 
     res.status(200).json({
       success: true,
       count: bookings.length,
-      bookings,
+      bookings: await attachBilling(bookings),
     });
   } catch (error) {
     next(error);
@@ -276,7 +243,7 @@ const getMyBookings = async (req, res, next) => {
  */
 const getBooking = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id).populate(
+    const booking = await Booking.findOne({ _id: req.params.id, ...visibleRecords() }).populate(
       "parkingSlot",
       "slotNumber zone status",
     );
@@ -295,7 +262,7 @@ const getBooking = async (req, res, next) => {
 
     res.status(200).json({
       success: true,
-      booking,
+      booking: (await attachBilling([booking]))[0],
     });
   } catch (error) {
     next(error);
@@ -312,9 +279,9 @@ const getBooking = async (req, res, next) => {
  *   - Users can only cancel their OWN bookings
  *   - After cancellation, slot status is updated
  */
-const cancelBooking = async (req, res, next) => {
+const cancelBookingUnlocked = async (req, res, next) => {
   try {
-    const booking = await Booking.findById(req.params.id);
+    let booking = await Booking.findOne({ _id: req.params.id, ...visibleRecords() });
 
     if (!booking) {
       return next(new AppError("Booking not found.", 404));
@@ -338,12 +305,12 @@ const cancelBooking = async (req, res, next) => {
       );
     }
 
-    // Cancel the booking
-    booking.status = "CANCELLED";
-    await booking.save();
+    // A checked-in vehicle must be checked out by an administrator instead of
+    // cancelling to evade an overstay assessment. Atomic condition closes races.
+    booking = await Booking.findOneAndUpdate({ _id: booking._id, status: "CONFIRMED", checkedInAt: null }, { $set: { status: "CANCELLED", cancelledAt: new Date() } }, { new: true });
+    if (!booking) return next(new AppError("A checked-in or changed booking cannot be cancelled. Ask an administrator to verify checkout.", 409));
 
-    // Update slot status (may become AVAILABLE)
-    await updateSlotStatus(booking.parkingSlot);
+    // Read-time availability automatically releases a cancelled reservation.
 
     await booking.populate("parkingSlot", "slotNumber zone status");
 
@@ -370,31 +337,38 @@ const getBookedTimesForSlot = async (req, res, next) => {
       return next(new AppError("Date query parameter is required", 400));
     }
 
-    const parsedDate = new Date(date);
-    if (isNaN(parsedDate.getTime())) {
-      return next(new AppError("Invalid date format", 400));
-    }
-
-    // Normalize to midnight (remove time component) using the same logic as createBooking
-    const normalizedDate = new Date(
-      parsedDate.getFullYear(),
-      parsedDate.getMonth(),
-      parsedDate.getDate(),
-    );
-
-    const bookings = await Booking.find({
+    const normalizedDate = parseBookingDate(date);
+    if (!normalizedDate) return next(new AppError("Invalid date format", 400));
+    // Return busy intervals in minutes from selected midnight, spanning today
+    // and tomorrow. A previous-day arrival can still occupy today's early hours.
+    const records = await Booking.find({
+      ...visibleRecords(),
       parkingSlot: slotId,
-      bookingDate: normalizedDate,
+      bookingDate: { $gte: shiftDay(normalizedDate, -1), $lte: shiftDay(normalizedDate, 1) },
       status: "CONFIRMED",
-    }).select("startTime endTime -_id");
+    }).select("bookingDate startTime endTime -_id").lean();
+    const bookings = records.map(row => {
+      const { start, end } = bounds(row);
+      return { startTime: row.startTime, endTime: row.endTime,
+        startMinute: Math.max(0, relativeMinutes(start, normalizedDate)),
+        endMinute: Math.min(2880, relativeMinutes(end, normalizedDate)) };
+    }).filter(row => row.startMinute < row.endMinute);
 
     res.status(200).json({
       success: true,
-      bookings,
+      bookings: [...bookings, ...await intervalsForDay(slotId, normalizedDate, req.user?.isDemo ? req.user._id : null)],
     });
   } catch (error) {
     next(error);
   }
+};
+
+const cancelBooking = async (req, res, next) => {
+  try {
+    const initial = await Booking.findOne({ _id: req.params.id, ...visibleRecords() });
+    if (!initial) return next(new AppError("Booking not found.", 404));
+    await withLocks(["slot:" + initial.parkingSlot], () => cancelBookingUnlocked(req, res, next));
+  } catch (error) { next(error); }
 };
 
 module.exports = {

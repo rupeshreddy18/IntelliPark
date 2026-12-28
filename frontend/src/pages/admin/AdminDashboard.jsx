@@ -90,8 +90,8 @@ const AdminDashboard = () => {
                 <FiTool />
               </div>
               <div className="stat-info">
-                <span className="stat-value">{stats.slots.maintenance}</span>
-                <span className="stat-label">Maintenance</span>
+                <span className="stat-value">{stats.slots.maintenance + (stats.slots.blocked || 0)}</span>
+                <span className="stat-label">Maintenance / Blocked</span>
               </div>
             </div>
           </div>

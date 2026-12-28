@@ -119,7 +119,7 @@ const login = async (req, res, next) => {
       email: email.toLowerCase().trim(),
     }).select("+password");
 
-    if (!user) {
+    if (!user || user.isDemo) {
       return next(new AppError("Invalid email or password.", 401));
     }
 

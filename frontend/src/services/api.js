@@ -52,6 +52,24 @@ api.interceptors.response.use(
   },
 );
 
+// This is a routing preference, not a credential. Only the backend's separate
+// HttpOnly demo session cookie authorizes demo operations. Never fall back to live
+// writes if a demo request fails.
+let demoActive = false;
+try { demoActive = localStorage.getItem("intellipark.demo.active") === "1"; } catch { /* storage unavailable */ }
+export const isDemoMode = () => demoActive;
+export function setDemoMode(active) {
+  demoActive = active;
+  try { if (active) localStorage.setItem("intellipark.demo.active", "1"); else localStorage.removeItem("intellipark.demo.active"); } catch { /* optional persistence */ }
+}
+const scoped = url => demoActive ? "/demo" + url : url;
+export const demoAPI = {
+  start: () => api.post("/demo/session"),
+  getSession: () => api.get("/demo/session"),
+  switchRole: role => api.put("/demo/session/role", { role }),
+  reset: () => api.post("/demo/session/reset"),
+};
+
 // ========================================
 // AUTH API
 // ========================================
@@ -61,7 +79,7 @@ export const authAPI = {
   login: (data) => api.post("/users/login", data),
   logout: () => api.post("/users/logout"),
   getMe: () => api.get("/users/me"),
-  updateMe: (data) => api.put("/users/me", data),
+  updateMe: (data) => api.put(scoped("/users/me"), data),
 };
 
 // ========================================
@@ -69,11 +87,14 @@ export const authAPI = {
 // ========================================
 
 export const parkingAPI = {
-  getAll: () => api.get("/parking"),
-  getOne: (id) => api.get(`/parking/${id}`),
-  create: (data) => api.post("/parking", data),
-  update: (id, data) => api.put(`/parking/${id}`, data),
-  delete: (id) => api.delete(`/parking/${id}`),
+  getAll: () => api.get(scoped("/parking")),
+  getOne: (id) => api.get(scoped(`/parking/${id}`)),
+  create: (data) => api.post(scoped("/parking"), data),
+  update: (id, data) => api.put(scoped(`/parking/${id}`), data),
+  delete: (id) => api.delete(scoped(`/parking/${id}`)),
+  getBlocks: (id) => api.get(scoped(`/parking/${id}/blocks`)),
+  createBlock: (id, data) => api.post(scoped(`/parking/${id}/blocks`), data),
+  removeBlock: (id, blockId) => api.delete(scoped(`/parking/${id}/blocks/${blockId}`)),
 };
 
 // ========================================
@@ -81,11 +102,12 @@ export const parkingAPI = {
 // ========================================
 
 export const bookingAPI = {
-  create: (data) => api.post("/bookings", data),
-  getMyBookings: () => api.get("/bookings/my"),
-  getOne: (id) => api.get(`/bookings/${id}`),
-  cancel: (id) => api.put(`/bookings/${id}/cancel`),
-  getBookedTimesForSlot: (slotId, date) => api.get(`/bookings/slot/${slotId}?date=${date}`),
+  create: (data) => api.post(scoped("/bookings"), data),
+  getMyBookings: () => api.get(scoped("/bookings/my")),
+  getOne: (id) => api.get(scoped(`/bookings/${id}`)),
+  cancel: (id) => api.put(scoped(`/bookings/${id}/cancel`)),
+  simulatePenaltyPayment: (id) => api.put(`/demo/bookings/${id}/pay-penalty`),
+  getBookedTimesForSlot: (slotId, date) => api.get(scoped(`/bookings/slot/${slotId}?date=${date}`)),
 };
 
 // ========================================
@@ -93,11 +115,14 @@ export const bookingAPI = {
 // ========================================
 
 export const adminAPI = {
-  getStats: () => api.get("/admin/stats"),
-  getUsers: () => api.get("/admin/users"),
-  getBookings: () => api.get("/admin/bookings"),
-  completeBooking: (id) => api.put(`/admin/bookings/${id}/complete`),
-  cancelBooking: (id) => api.put(`/admin/bookings/${id}/cancel`),
+  getStats: () => api.get(scoped("/admin/stats")),
+  getUsers: () => api.get(scoped("/admin/users")),
+  getBookings: () => api.get(scoped("/admin/bookings")),
+  checkInBooking: (id) => api.put(scoped(`/admin/bookings/${id}/check-in`)),
+  simulateOverstay: (id, minutes) => api.put(`/demo/admin/bookings/${id}/simulate-overstay`, { minutes }),
+  completeBooking: (id) => api.put(scoped(`/admin/bookings/${id}/complete`)),
+  cancelBooking: (id) => api.put(scoped(`/admin/bookings/${id}/cancel`)),
+  markPenaltyPaid: (id) => api.put(scoped(`/admin/bookings/${id}/penalty-paid`)),
 };
 
 export default api;

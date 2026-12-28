@@ -1,4 +1,5 @@
-import { Link, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import {
   FiHome,
@@ -9,6 +10,7 @@ import {
   FiUsers,
   FiBarChart2,
   FiCalendar,
+  FiPlayCircle,
 } from "react-icons/fi";
 
 /**
@@ -21,7 +23,16 @@ import {
  * The active link is highlighted based on the current URL.
  */
 const Sidebar = ({ isOpen, onClose }) => {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isDemo, startDemo, loading } = useAuth();
+  const navigate = useNavigate();
+  const [launching, setLaunching] = useState(false);
+  const [demoError, setDemoError] = useState("");
+  const launch = async () => {
+    setLaunching(true); setDemoError("");
+    try { const result = await startDemo(); onClose(); navigate(result.user.role === "admin" ? "/admin" : "/dashboard"); }
+    catch (error) { setDemoError(error.message); }
+    finally { setLaunching(false); }
+  };
   const location = useLocation();
 
   const isActive = (path) => location.pathname === path;
@@ -104,7 +115,7 @@ const Sidebar = ({ isOpen, onClose }) => {
           )}
 
           {/* Administration Section - Visible to Admins OR Guests exploring admin pages */}
-          {(isAdmin || (!user && location.pathname.startsWith("/admin"))) && (
+          {isAdmin && (
             <>
               <div className="sidebar-section-title" style={{ marginTop: user ? "0" : "1rem" }}>Administration</div>
 
@@ -130,6 +141,8 @@ const Sidebar = ({ isOpen, onClose }) => {
                 Manage Slots
               </Link>
 
+              <Link to="/admin/bookings" className={"sidebar-link " + (isActive("/admin/bookings") ? "active" : "")} onClick={onClose}><span className="sidebar-link-icon"><FiCalendar /></span>Manage Bookings</Link>
+
               <Link
                 to="/admin/users"
                 className={`sidebar-link ${isActive("/admin/users") ? "active" : ""}`}
@@ -138,12 +151,12 @@ const Sidebar = ({ isOpen, onClose }) => {
                 <span className="sidebar-link-icon">
                   <FiUsers />
                 </span>
-                Manage Users
+                {isDemo ? "Sample Users" : "Manage Users"}
               </Link>
             </>
           )}
 
-          {!user && !location.pathname.startsWith("/admin") && (
+          {!user && (
             <>
               <Link
                 to="/parking"
@@ -156,6 +169,8 @@ const Sidebar = ({ isOpen, onClose }) => {
                 Live Parking Slots
               </Link>
 
+              <button type="button" className="sidebar-link sidebar-demo-launch" disabled={loading || launching} onClick={launch}><span className="sidebar-link-icon"><FiPlayCircle /></span>{launching ? "Launching…" : "Try Interactive Demo"}</button>
+              {demoError && <p className="sidebar-demo-error" role="alert">{demoError}</p>}
               <div className="sidebar-section-title" style={{ marginTop: "1rem" }}>
                 Account
               </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { adminAPI } from "../../services/api";
 import { useAuth } from "../../context/AuthContext";
 import Loading from "../../components/common/Loading";
@@ -6,13 +6,15 @@ import ErrorMessage from "../../components/common/ErrorMessage";
 import ConfirmDialog from "../../components/common/ConfirmDialog";
 import AdminGuestModal from "../../components/admin/AdminGuestModal";
 import { formatDate, formatTime } from "../../utils/helpers";
-import { BOOKING_STATUS } from "../../utils/constants";
+import { BOOKING_STATUS, VEHICLES, vehicleTypeOf } from "../../utils/constants";
+import BookingBilling from "../../components/booking/BookingBilling";
 
 /**
  * ManageBookingsPage — Admin view of all bookings with actions.
  */
 const ManageBookingsPage = () => {
-  const { isAdmin } = useAuth();
+  const { isAdmin, isDemo } = useAuth();
+  const requestId = useRef(0);
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -36,34 +38,50 @@ const ManageBookingsPage = () => {
   const [actionId, setActionId] = useState(null);
   const [actionType, setActionType] = useState(null); // 'complete' or 'cancel'
   const [actionLoading, setActionLoading] = useState(false);
+  const [overstayMinutes, setOverstayMinutes] = useState("20");
+  const duration = Number(overstayMinutes);
+  const validDuration = Number.isInteger(duration) && duration >= 1 && duration <= 14400;
 
   useEffect(() => {
     fetchBookings();
-  }, []);
+    const refresh = () => { if (!document.hidden) fetchBookings(false); };
+    const timer = window.setInterval(refresh, 20000);
+    window.addEventListener("focus", refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener("focus", refresh); requestId.current++; };
+  }, [isDemo]);
 
-  const fetchBookings = async () => {
-    setLoading(true);
-    setError("");
+  const fetchBookings = async (foreground = true) => {
+    const seq = ++requestId.current;
+    if (foreground) { setLoading(true); setError(""); }
     try {
       const response = await adminAPI.getBookings();
-      setBookings(response.data.bookings);
+      if (seq === requestId.current) setBookings(response.data.bookings);
     } catch (err) {
-      setError(err.message || "Failed to load bookings.");
+      if (foreground && seq === requestId.current) setError(err.message || "Failed to load bookings.");
     } finally {
-      setLoading(false);
+      if (seq === requestId.current) setLoading(false);
     }
   };
 
   const handleAction = async () => {
-    if (!actionId || !actionType) return;
+    if (!actionId || !actionType || (actionType === "simulate" && !validDuration)) return;
     setActionLoading(true);
     setError("");
     setSuccess("");
 
     try {
-      if (actionType === "complete") {
+      if (actionType === "check-in") {
+        await adminAPI.checkInBooking(actionId);
+        setSuccess("Check-in recorded.");
+      } else if (actionType === "simulate") {
+        await adminAPI.simulateOverstay(actionId, duration);
+        setSuccess("Overstay recorded. Review the penalty and compensation credit.");
+      } else if (actionType === "mark-paid") {
+        const response = await adminAPI.markPenaltyPaid(actionId);
+        setSuccess(response.data.booking.billing.penaltyPaymentMethod === "CASH" ? "Cash payment recorded." : "This penalty is already paid.");
+      } else if (actionType === "complete" || actionType === "no-show") {
         await adminAPI.completeBooking(actionId);
-        setSuccess("Booking marked as completed.");
+        setSuccess(actionType === "no-show" ? "Reservation closed without a verified arrival." : "Departure verified. Any overstay and compensation have been recorded.");
       } else {
         await adminAPI.cancelBooking(actionId);
         setSuccess("Booking cancelled.");
@@ -80,6 +98,8 @@ const ManageBookingsPage = () => {
     }
   };
 
+  const actionBooking = bookings.find(b => b._id === actionId);
+  const dueAmount = "$" + ((actionBooking?.billing?.penaltyDueCents || 0) / 100).toFixed(2);
   const filteredBookings =
     filter === "ALL" ? bookings : bookings.filter((b) => b.status === filter);
 
@@ -95,12 +115,13 @@ const ManageBookingsPage = () => {
 
       <div className="page-header">
         <h1>Manage Bookings</h1>
-        <p>View and manage all system bookings</p>
+        <p>{isDemo ? "Shared reservations · only your demo bookings can be changed" : "View and manage all system bookings"}</p>
       </div>
 
       {success && <div className="alert alert-success">{success}</div>}
       <ErrorMessage message={error} onRetry={fetchBookings} />
 
+      <div className="attendance-note card"><strong>Vehicle attendance</strong><p>Confirm check-in when the vehicle arrives and check-out when it leaves. Overstay penalties and compensation are calculated from verified departure. Record cash payments after they are received.</p></div>
       {/* Filter */}
       <div className="zone-filter">
         {[
@@ -159,17 +180,17 @@ const ManageBookingsPage = () => {
                           color: "var(--text-muted)",
                         }}
                       >
-                        {booking.user?.email || ""}
+                        {booking.isDemo ? "Demo booking" : booking.user?.email || ""}{isDemo && !booking.canManage ? " · Read-only" : ""}
                       </div>
                     </div>
                   </td>
                   <td style={{ fontWeight: 600 }}>
-                    {booking.parkingSlot?.slotNumber || "N/A"}
+                    {booking.parkingSlot?.slotNumber || "N/A"}<div style={{fontSize:"var(--font-size-xs)",color:"var(--text-secondary)"}}>{VEHICLES[vehicleTypeOf(booking)].label}</div>
                   </td>
                   <td>{formatDate(booking.bookingDate)}</td>
                   <td>
                     {formatTime(booking.startTime)} —{" "}
-                    {formatTime(booking.endTime)}
+                    {formatTime(booking.endTime)}{booking.endTime <= booking.startTime ? " (next day)" : ""}
                   </td>
                   <td>
                     <span
@@ -177,32 +198,20 @@ const ManageBookingsPage = () => {
                     >
                       {booking.status}
                     </span>
+                    <BookingBilling booking={booking} compact />
                   </td>
                   <td>
-                    {booking.status === BOOKING_STATUS.CONFIRMED && (
-                      <div style={{ display: "flex", gap: "0.5rem" }}>
-                        <button
-                          className="btn btn-success btn-sm"
-                          onClick={() => {
-                            if (requireAdmin("complete this booking")) {
-                              setActionId(booking._id);
-                              setActionType("complete");
-                            }
-                          }}
-                        >
-                          Complete
-                        </button>
-                        <button
-                          className="btn btn-danger btn-sm"
-                          onClick={() => {
-                            if (requireAdmin("cancel this booking")) {
-                              setActionId(booking._id);
-                              setActionType("cancel");
-                            }
-                          }}
-                        >
-                          Cancel
-                        </button>
+                    {booking.billing?.penaltyDueCents > 0 && (isDemo ? booking.canManage : !booking.isDemo) && <button className="btn btn-success btn-sm" onClick={() => { setActionId(booking._id); setActionType("mark-paid"); }}>Mark paid (cash)</button>}
+                    {booking.status === BOOKING_STATUS.CONFIRMED && (!isDemo || booking.canManage) && (
+                      <div className="attendance-actions">
+                        {!booking.checkedInAt ? <>
+                          <button className="btn btn-primary btn-sm" onClick={() => { setActionId(booking._id); setActionType("check-in"); }}>Check in</button>
+                          <button className="btn btn-secondary btn-sm" onClick={() => { setActionId(booking._id); setActionType("no-show"); }}>Close no-show</button>
+                          <button className="btn btn-danger btn-sm" onClick={() => { setActionId(booking._id); setActionType("cancel"); }}>Cancel</button>
+                        </> : <>
+                          <button className="btn btn-success btn-sm" onClick={() => { setActionId(booking._id); setActionType("complete"); }}>Check out</button>
+                          {isDemo && booking.isDemo && <button className="btn btn-secondary btn-sm" onClick={() => { setActionId(booking._id); setOverstayMinutes("20"); setActionType("simulate"); }}>Record overstay</button>}
+                        </>}
                       </div>
                     )}
                   </td>
@@ -216,17 +225,9 @@ const ManageBookingsPage = () => {
       {/* Action Confirmation */}
       <ConfirmDialog
         isOpen={!!actionId}
-        title={
-          actionType === "complete" ? "Complete Booking?" : "Cancel Booking?"
-        }
-        message={
-          actionType === "complete"
-            ? "Mark this booking as completed? The slot will become available."
-            : "Cancel this booking? The slot will become available."
-        }
-        confirmText={
-          actionType === "complete" ? "Mark Completed" : "Cancel Booking"
-        }
+        title={{ "check-in": "Verify vehicle arrival?", complete: "Verify vehicle departure?", simulate: "Record overstay", "mark-paid": "Confirm cash received?", "no-show": "Close as no-show?", cancel: "Cancel booking?" }[actionType] || "Confirm action"}
+        message={{ "check-in": actionBooking?.isDemo ? "Confirm arrival for this demo booking." : "Confirm that the vehicle is physically present.", complete: actionBooking?.isDemo ? "Record the vehicle’s departure at the scheduled end time." : "Confirm the vehicle has left. Any late departure and eligible compensation will be recorded automatically.", simulate: "Enter the total time the vehicle stayed beyond its reservation. Penalties and eligible compensation will be calculated automatically.", "mark-paid": isDemo ? `Confirm the ${dueAmount} cash payment for this demo booking. No real money is collected.` : `Confirm only after receiving ${dueAmount} in cash. This will clear the customer’s outstanding penalty.`, "no-show": "Only close a booking after its reserved time ends if no arrival was verified. No overstay penalty will be charged.", cancel: "Cancel this unchecked-in booking?" }[actionType]}
+        confirmText={{ "check-in": "Confirm check-in", complete: "Confirm checkout", simulate: "Record overstay", "mark-paid": "Mark paid (cash)", "no-show": "Close booking", cancel: "Cancel booking" }[actionType]}
         variant={actionType === "cancel" ? "danger" : "warning"}
         onConfirm={handleAction}
         onClose={() => {
@@ -234,7 +235,16 @@ const ManageBookingsPage = () => {
           setActionType(null);
         }}
         loading={actionLoading}
-      />
+        confirmDisabled={(actionType === "simulate" && !validDuration) || (actionType === "mark-paid" && !actionBooking?.billing?.penaltyDueCents)}
+      >
+        {actionType === "simulate" && (
+          <div className="form-group" style={{ textAlign: "left" }}>
+            <label className="form-label" htmlFor="overstay-duration">Total overstay (minutes)</label>
+            <input id="overstay-duration" className="form-input" type="number" inputMode="numeric" min={1} max={14400} step={1} value={overstayMinutes} onChange={(e) => setOverstayMinutes(e.target.value)} disabled={actionLoading} aria-describedby="overstay-duration-help" aria-invalid={!validDuration} />
+            <p id="overstay-duration-help" style={{ marginTop: ".5rem", marginBottom: 0, fontSize: "var(--font-size-xs)" }}>{validDuration ? `${Math.floor(duration / 60)} h ${duration % 60} min after scheduled end` : "Enter a whole number from 1 to 14,400 minutes (10 days)."}</p>
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 };
