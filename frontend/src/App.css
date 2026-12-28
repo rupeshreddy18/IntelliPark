@@ -1830,6 +1830,19 @@ body, body.dark-theme {
   background: var(--panel-soft);
   color: var(--primary-400);
 }
+.navbar-theme-picker { position: relative; }
+.navbar-theme-icon { display: flex; pointer-events: none; }
+.navbar-theme-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  color: var(--text-primary);
+  background: var(--bg-secondary);
+}
+.navbar-theme-picker:focus-within { outline: 2px solid var(--primary-500); outline-offset: 3px; }
 .breadcrumb-brand { color: var(--text-muted); }
 .breadcrumb-separator { color: var(--text-muted); }
 .breadcrumb-current { color: var(--text-primary); font-weight: 650; }

@@ -1,7 +1,8 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 import { useNavigate, useLocation } from "react-router-dom";
-import { FiMenu, FiLogOut, FiSun, FiMoon, FiChevronDown } from "react-icons/fi";
+import { FiMenu, FiLogOut, FiSun, FiMoon, FiMonitor, FiChevronDown } from "react-icons/fi";
 
 /**
  * Navbar — Top navigation bar.
@@ -13,20 +14,7 @@ const Navbar = ({ onMenuToggle }) => {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [isDark, setIsDark] = useState(() => {
-    const savedTheme = localStorage.getItem("theme");
-    return savedTheme === "dark" || (!savedTheme && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  });
-
-  useEffect(() => {
-    if (isDark) {
-      document.body.classList.add("dark-theme");
-      localStorage.setItem("theme", "dark");
-    } else {
-      document.body.classList.remove("dark-theme");
-      localStorage.setItem("theme", "light");
-    }
-  }, [isDark]);
+  const { theme, preference, changePreference } = useTheme();
 
   const launchDemo = async () => {
     setLaunching(true); setLaunchError("");
@@ -85,14 +73,15 @@ const Navbar = ({ onMenuToggle }) => {
       </div>
 
       <div className="navbar-right">
-        {/* Theme Toggle Button */}
-        <button
-          onClick={() => setIsDark(!isDark)}
-          className="navbar-icon-btn"
-          aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-        >
-          {isDark ? <FiSun /> : <FiMoon />}
-        </button>
+        {/* The default follows the device; a visitor can explicitly override it. */}
+        <span className="navbar-icon-btn navbar-theme-picker" title={preference === "system" ? "Color theme: System (" + theme + ")" : "Color theme: " + preference}>
+          <span aria-hidden="true" className="navbar-theme-icon">{preference === "system" ? <FiMonitor /> : theme === "dark" ? <FiMoon /> : <FiSun />}</span>
+          <select aria-label="Color theme" value={preference} onChange={event => changePreference(event.target.value)}>
+            <option value="system">System (device default)</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </span>
 
         {user ? (
           <div className="navbar-profile-wrapper">
